@@ -1,0 +1,17 @@
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Clasp / Local Secrets (NEVER commit credentials or Spreadsheet IDs)
+.clasp.json
+.clasprc.json
+.env
+*.local
+
+# Temporary Office Lock Files
+~$*.xlsx
+~$*.xls

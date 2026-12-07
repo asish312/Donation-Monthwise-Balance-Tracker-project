@@ -7,7 +7,8 @@ function runAllTests() {
     { name: 'testLiveCrudLifecycle', fn: testLiveCrudLifecycle },
     { name: 'testValidationErrors', fn: testValidationErrors },
     { name: 'testStaleSlNoRejection', fn: testStaleSlNoRejection },
-    { name: 'testPdfExport', fn: testPdfExport }
+    { name: 'testPdfExport', fn: testPdfExport },
+    { name: 'testSecurityAndEdgeCases', fn: testSecurityAndEdgeCases }
   ];
 
   console.log('=== Running All Test Suites (' + suites.length + ') ===');
@@ -363,4 +364,53 @@ function assertThrows_(fn, message) {
   if (!threw) {
     throw new Error('Expected error was not thrown: ' + message);
   }
+}
+
+/**
+ * Verifies production security guardrails: formula injection sanitization,
+ * invalid calendar dates, negative amounts, and oversized input rejection.
+ * Select "testSecurityAndEdgeCases" in the Apps Script editor and click Run.
+ */
+function testSecurityAndEdgeCases() {
+  console.log('=== Starting testSecurityAndEdgeCases ===');
+  const cfg = getConfig_();
+  const validType = cfg.donorTypes[0];
+  const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+
+  // 1. Formula injection sanitization
+  assertEquals_(sanitizeCellText_('=SUM(A1:A10)'), "'=SUM(A1:A10)", 'Leading = must be neutralized.');
+  assertEquals_(sanitizeCellText_('+cmd|calc'), "'+cmd|calc", 'Leading + must be neutralized.');
+  assertEquals_(sanitizeCellText_('-1+1'), "'-1+1", 'Leading - must be neutralized.');
+  assertEquals_(sanitizeCellText_('@SUM(1,1)'), "'@SUM(1,1)", 'Leading @ must be neutralized.');
+  assertEquals_(sanitizeCellText_('Shri Jagannath Dash'), 'Shri Jagannath Dash', 'Normal text should remain unchanged.');
+  console.log('PASS [Formula Injection Sanitization]');
+
+  // 2. Invalid calendar dates (e.g., Feb 31, Month 13)
+  assertThrows_(function () {
+    addDonation({ date: '2026-02-31', donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+  }, 'Impossible calendar date 2026-02-31 should throw.');
+
+  assertThrows_(function () {
+    addDonation({ date: '2026-13-01', donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+  }, 'Invalid month 2026-13-01 should throw.');
+  console.log('PASS [Calendar Date Validation]');
+
+  // 3. Negative amount rejection
+  assertThrows_(function () {
+    addDonation({ date: todayIso, donorName: 'Test', cash: -50, bank: 100, donorType: validType });
+  }, 'Negative cash amount should throw.');
+
+  assertThrows_(function () {
+    addDonation({ date: todayIso, donorName: 'Test', cash: 100, bank: -10, donorType: validType });
+  }, 'Negative bank amount should throw.');
+  console.log('PASS [Negative Amount Rejection]');
+
+  // 4. Oversized input rejection
+  const longName = new Array(205).join('A');
+  assertThrows_(function () {
+    addDonation({ date: todayIso, donorName: longName, cash: 100, bank: 0, donorType: validType });
+  }, 'Donor name exceeding max length should throw.');
+  console.log('PASS [Input Length Bounds]');
+
+  console.log('=== ALL SECURITY & EDGE-CASE TESTS PASSED ===');
 }

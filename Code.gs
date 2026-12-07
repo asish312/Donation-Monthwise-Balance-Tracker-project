@@ -1,4 +1,14 @@
 /**
+ * Donation & Monthwise Balance Tracker — Google Apps Script Backend
+ * Production-hardened with Script Properties config, LockService concurrency,
+ * optimistic Sl No guards, formula-injection sanitization, and PDF statement export.
+ */
+
+const MAX_DONOR_NAME_LEN = 200;
+const MAX_REMARKS_LEN = 500;
+const LOCK_TIMEOUT_MS = 15000;
+
+/**
  * Reads all application configuration from Project Settings (Script Properties).
  * @returns {Object} Validated configuration object.
  * @private
@@ -24,8 +34,8 @@ function getConfig_() {
   }
 
   const dataStartRow = Number(props.DATA_START_ROW);
-  if (!Number.isInteger(dataStartRow) || dataStartRow < 1) {
-    throw new Error('Script Property DATA_START_ROW must be a positive integer.');
+  if (!Number.isInteger(dataStartRow) || dataStartRow < 2) {
+    throw new Error('Script Property DATA_START_ROW must be an integer >= 2.');
   }
 
   const donorTypes = String(props.DONOR_TYPES)
@@ -55,6 +65,37 @@ function validationError_(message) {
   const err = new Error(message);
   err.isValidationError = true;
   return err;
+}
+
+/**
+ * Acquires the script lock with a user-friendly error on timeout.
+ * @returns {GoogleAppsScript.Lock.Lock}
+ * @private
+ */
+function acquireScriptLock_() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(LOCK_TIMEOUT_MS);
+    return lock;
+  } catch (err) {
+    throw validationError_('Another user is currently saving an entry. Please wait a few seconds and try again.');
+  }
+}
+
+/**
+ * Prevents spreadsheet formula injection (CSV/Sheet injection) by neutralizing
+ * leading =, +, -, @, tab, or carriage-return characters.
+ * @param {string} text Raw text input.
+ * @returns {string} Safe cell string.
+ * @private
+ */
+function sanitizeCellText_(text) {
+  const str = String(text || '').trim();
+  if (!str) return '';
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return "'" + str;
+  }
+  return str;
 }
 
 /**
@@ -88,7 +129,7 @@ function doGet() {
 function readDonationEntries_(ss, cfg) {
   const sheet = ss.getSheetByName(cfg.sheetEntries);
   if (!sheet) {
-    throw new Error(`Sheet "${cfg.sheetEntries}" not found.`);
+    throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
   }
 
   const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
@@ -110,14 +151,14 @@ function readDonationEntries_(ss, cfg) {
       const remarks = String(row[6] || '').trim();
       const donorType = String(row[7] || defaultDonorType).trim() || defaultDonorType;
 
-      // Skip trailing blank formatted rows
+      // Skip blank formatted rows
       if (!slNo && !rawDate && !donorName && cash === 0 && bank === 0) {
         continue;
       }
 
       const dateStr = formatDateIso_(rawDate, tz);
       if (!dateStr) {
-        console.warn(`readDonationEntries_: Row ${cfg.dataStartRow + i} has an unrecognized or empty date.`);
+        console.warn('readDonationEntries_: Row ' + (cfg.dataStartRow + i) + ' has an unrecognized or empty date.');
       }
 
       entries.push({
@@ -147,7 +188,7 @@ function readDonationEntries_(ss, cfg) {
 function buildAppData_(ss, cfg) {
   const result = readDonationEntries_(ss, cfg);
   const payload = buildAnalyticsPayload_(result.entries, cfg.donorTypes);
-  console.log(`buildAppData_: Loaded ${result.entries.length} entries.`);
+  console.log('buildAppData_: Loaded ' + result.entries.length + ' entries.');
   return payload;
 }
 
@@ -219,7 +260,6 @@ function exportDonationViewPdf(monthKey, donorType) {
     const typeLabel = selectedType === 'ALL' ? 'All Donor Types' : selectedType;
     const generatedDate = Utilities.formatDate(new Date(), result.tz, 'yyyy-MM-dd');
 
-    // Use table-based layout for KPIs and data so Apps Script's HTML-to-PDF renderer preserves columns cleanly.
     const html =
       '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
       '@page { size: A4 portrait; margin: 14mm 12mm; }' +
@@ -277,12 +317,12 @@ function exportDonationViewPdf(monthKey, donorType) {
       '</table>' +
       '</body></html>';
 
-    const safeMonthPart = selectedMonth === 'ALL' ? 'All_Months' : selectedMonth;
-    const filename = `Donation_Summary_${safeMonthPart}.pdf`;
+    const safeMonthPart = (selectedMonth === 'ALL' ? 'All_Months' : selectedMonth).replace(/[^a-zA-Z0-9_-]/g, '');
+    const filename = 'Donation_Summary_' + (safeMonthPart || 'Report') + '.pdf';
     const pdfBlob = Utilities.newBlob(html, 'text/html', 'summary.html').getAs('application/pdf');
     pdfBlob.setName(filename);
 
-    console.log(`exportDonationViewPdf: Generated ${filename} with ${filtered.length} rows.`);
+    console.log('exportDonationViewPdf: Generated ' + filename + ' with ' + filtered.length + ' rows.');
     return {
       filename: filename,
       base64: Utilities.base64Encode(pdfBlob.getBytes())
@@ -303,11 +343,11 @@ function exportDonationViewPdf(monthKey, donorType) {
  * @returns {Object} Updated app data payload.
  */
 function addDonation(payload) {
-  const lock = LockService.getScriptLock();
+  let lock = null;
   try {
     const cfg = getConfig_();
     const clean = validatePayload_(payload, cfg.donorTypes);
-    lock.waitLock(15000);
+    lock = acquireScriptLock_();
 
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     appendDonationRow_(ss, clean, cfg);
@@ -321,7 +361,7 @@ function addDonation(payload) {
     }
     throw new Error(err && err.message ? err.message : 'Failed to add donation.');
   } finally {
-    if (lock.hasLock()) {
+    if (lock && lock.hasLock()) {
       lock.releaseLock();
     }
   }
@@ -333,7 +373,7 @@ function addDonation(payload) {
  * @returns {Object} Updated app data payload.
  */
 function updateDonation(payload) {
-  const lock = LockService.getScriptLock();
+  let lock = null;
   try {
     const cfg = getConfig_();
     const rowNumber = Number(payload && payload.rowNumber);
@@ -342,12 +382,12 @@ function updateDonation(payload) {
     }
 
     const clean = validatePayload_(payload, cfg.donorTypes);
-    lock.waitLock(15000);
+    lock = acquireScriptLock_();
 
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const sheet = ss.getSheetByName(cfg.sheetEntries);
     if (!sheet) {
-      throw new Error(`Sheet "${cfg.sheetEntries}" not found.`);
+      throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
     }
 
     if (rowNumber > sheet.getLastRow()) {
@@ -364,18 +404,18 @@ function updateDonation(payload) {
     const dateObj = parseIsoDate_(clean.date);
     const rowValues = [
       dateObj,
-      clean.donorName,
+      sanitizeCellText_(clean.donorName),
       clean.cash > 0 ? clean.cash : '',
       clean.bank > 0 ? clean.bank : '',
-      `=E${rowNumber}+F${rowNumber}`,
-      clean.remarks,
+      '=E' + rowNumber + '+F' + rowNumber,
+      sanitizeCellText_(clean.remarks),
       clean.donorType
     ];
 
     sheet.getRange(rowNumber, 3, 1, 7).setValues([rowValues]);
     sheet.getRange(rowNumber, 3).setNumberFormat('yyyy-mm-dd');
     SpreadsheetApp.flush();
-    console.log(`updateDonation: Updated donation at row ${rowNumber}.`);
+    console.log('updateDonation: Updated donation at row ' + rowNumber + '.');
     return buildAppData_(ss, cfg);
   } catch (err) {
     if (err && err.isValidationError) {
@@ -385,7 +425,7 @@ function updateDonation(payload) {
     }
     throw new Error(err && err.message ? err.message : 'Failed to update donation.');
   } finally {
-    if (lock.hasLock()) {
+    if (lock && lock.hasLock()) {
       lock.releaseLock();
     }
   }
@@ -398,7 +438,7 @@ function updateDonation(payload) {
  * @returns {Object} Updated app data payload.
  */
 function deleteDonation(rowNumber, expectedSlNo) {
-  const lock = LockService.getScriptLock();
+  let lock = null;
   try {
     const cfg = getConfig_();
     const targetRow = Number(rowNumber);
@@ -406,12 +446,12 @@ function deleteDonation(rowNumber, expectedSlNo) {
       throw validationError_('Invalid row number for deletion.');
     }
 
-    lock.waitLock(15000);
+    lock = acquireScriptLock_();
 
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const sheet = ss.getSheetByName(cfg.sheetEntries);
     if (!sheet) {
-      throw new Error(`Sheet "${cfg.sheetEntries}" not found.`);
+      throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
     }
 
     if (targetRow > sheet.getLastRow()) {
@@ -428,7 +468,7 @@ function deleteDonation(rowNumber, expectedSlNo) {
     sheet.deleteRow(targetRow);
     renumberSlNo_(sheet, cfg.dataStartRow);
     SpreadsheetApp.flush();
-    console.log(`deleteDonation: Deleted donation at row ${targetRow}.`);
+    console.log('deleteDonation: Deleted donation at row ' + targetRow + '.');
     return buildAppData_(ss, cfg);
   } catch (err) {
     if (err && err.isValidationError) {
@@ -438,7 +478,7 @@ function deleteDonation(rowNumber, expectedSlNo) {
     }
     throw new Error(err && err.message ? err.message : 'Failed to delete donation.');
   } finally {
-    if (lock.hasLock()) {
+    if (lock && lock.hasLock()) {
       lock.releaseLock();
     }
   }
@@ -481,7 +521,7 @@ function formatNumberServer_(num) {
 function appendDonationRow_(ss, clean, cfg) {
   const sheet = ss.getSheetByName(cfg.sheetEntries);
   if (!sheet) {
-    throw new Error(`Sheet "${cfg.sheetEntries}" not found.`);
+    throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
   }
 
   const state = getSheetAppendState_(sheet, cfg.dataStartRow);
@@ -492,17 +532,32 @@ function appendDonationRow_(ss, clean, cfg) {
   const rowValues = [
     nextSlNo,
     dateObj,
-    clean.donorName,
+    sanitizeCellText_(clean.donorName),
     clean.cash > 0 ? clean.cash : '',
     clean.bank > 0 ? clean.bank : '',
-    `=E${nextRow}+F${nextRow}`,
-    clean.remarks,
+    '=E' + nextRow + '+F' + nextRow,
+    sanitizeCellText_(clean.remarks),
     clean.donorType
   ];
 
   sheet.getRange(nextRow, 2, 1, 8).setValues([rowValues]);
   sheet.getRange(nextRow, 3).setNumberFormat('yyyy-mm-dd');
-  console.log(`appendDonationRow_: Added donation Sl No ${nextSlNo} at row ${nextRow}.`);
+  console.log('appendDonationRow_: Added donation Sl No ' + nextSlNo + ' at row ' + nextRow + '.');
+}
+
+/**
+ * Validates whether a YYYY-MM-DD string represents a real calendar date.
+ * @private
+ */
+function isValidIsoDate_(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const parts = iso.split('-').map(Number);
+  const y = parts[0];
+  const m = parts[1];
+  const d = parts[2];
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d, 12, 0, 0);
+  return dt.getFullYear() === y && (dt.getMonth() + 1) === m && dt.getDate() === d;
 }
 
 /**
@@ -515,17 +570,26 @@ function validatePayload_(payload, donorTypes) {
   }
 
   const date = String(payload.date || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw validationError_('Please enter a valid date (YYYY-MM-DD).');
+  if (!isValidIsoDate_(date)) {
+    throw validationError_('Please enter a valid calendar date (YYYY-MM-DD).');
   }
 
   const donorName = String(payload.donorName || '').trim();
   if (!donorName) {
     throw validationError_('Donor name is required.');
   }
+  if (donorName.length > MAX_DONOR_NAME_LEN) {
+    throw validationError_('Donor name must be ' + MAX_DONOR_NAME_LEN + ' characters or fewer.');
+  }
 
-  const cash = Math.max(0, Number(payload.cash) || 0);
-  const bank = Math.max(0, Number(payload.bank) || 0);
+  const rawCash = payload.cash === '' || payload.cash === null || payload.cash === undefined ? 0 : Number(payload.cash);
+  const rawBank = payload.bank === '' || payload.bank === null || payload.bank === undefined ? 0 : Number(payload.bank);
+  if (!Number.isFinite(rawCash) || !Number.isFinite(rawBank) || rawCash < 0 || rawBank < 0) {
+    throw validationError_('Cash and Bank/UPI amounts must be valid non-negative numbers.');
+  }
+
+  const cash = Math.round(rawCash * 100) / 100;
+  const bank = Math.round(rawBank * 100) / 100;
   if (cash + bank <= 0) {
     throw validationError_('Enter a Cash or Bank/UPI amount greater than 0.');
   }
@@ -536,6 +600,9 @@ function validatePayload_(payload, donorTypes) {
   }
 
   const remarks = String(payload.remarks || '').trim();
+  if (remarks.length > MAX_REMARKS_LEN) {
+    throw validationError_('Remarks must be ' + MAX_REMARKS_LEN + ' characters or fewer.');
+  }
 
   return {
     date: date,
@@ -592,7 +659,6 @@ function buildAnalyticsPayload_(entries, donorTypes) {
 
   const totalFunds = totalCash + totalBank;
 
-  // Sort months chronologically to compute cumulative balance
   const monthly = Object.keys(monthMap)
     .sort()
     .map(function (key) {
@@ -637,7 +703,7 @@ function getSheetAppendState_(sheet, dataStartRow) {
     return { lastDataRow: dataStartRow - 1, maxSlNo: 0 };
   }
 
-  const vals = sheet.getRange(dataStartRow, 2, lastRow - dataStartRow + 1, 3).getValues();
+  const vals = sheet.getRange(dataStartRow, 2, lastRow - dataStartRow + 1, 5).getValues();
   let lastDataRow = dataStartRow - 1;
   let maxSlNo = 0;
 
@@ -645,8 +711,10 @@ function getSheetAppendState_(sheet, dataStartRow) {
     const slCell = vals[i][0];
     const dateCell = vals[i][1];
     const nameCell = vals[i][2];
+    const cashCell = vals[i][3];
+    const bankCell = vals[i][4];
 
-    if (slCell !== '' || dateCell !== '' || nameCell !== '') {
+    if (slCell !== '' || dateCell !== '' || nameCell !== '' || cashCell !== '' || bankCell !== '') {
       lastDataRow = dataStartRow + i;
       const n = Number(slCell);
       if (!isNaN(n) && n > maxSlNo) {
@@ -659,16 +727,25 @@ function getSheetAppendState_(sheet, dataStartRow) {
 }
 
 /**
- * Renumbers Sl No sequentially starting at 1 from dataStartRow.
+ * Renumbers Sl No sequentially starting at 1 for non-empty data rows.
  * @private
  */
 function renumberSlNo_(sheet, dataStartRow) {
   const state = getSheetAppendState_(sheet, dataStartRow);
   if (state.lastDataRow < dataStartRow) return;
   const count = state.lastDataRow - dataStartRow + 1;
+  const vals = sheet.getRange(dataStartRow, 2, count, 5).getValues();
   const seq = [];
-  for (let i = 1; i <= count; i++) {
-    seq.push([i]);
+  let nextNum = 1;
+
+  for (let i = 0; i < count; i++) {
+    const hasData = vals[i][1] !== '' || vals[i][2] !== '' || vals[i][3] !== '' || vals[i][4] !== '';
+    if (hasData) {
+      seq.push([nextNum]);
+      nextNum += 1;
+    } else {
+      seq.push(['']);
+    }
   }
   sheet.getRange(dataStartRow, 2, count, 1).setValues(seq);
 }

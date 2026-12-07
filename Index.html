@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Donation &amp; Balance Tracker</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -153,6 +153,29 @@
       0%, 49% { border-right-color: var(--primary); }
       50%, 100% { border-right-color: transparent; }
     }
+
+    .view-back-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .btn-back {
+      background: var(--surface);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .btn-back:hover { background: var(--ghost-hover); }
 
     .typewriter-cursor {
       border-right: 2.5px solid var(--primary);
@@ -1265,7 +1288,30 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
       }
-      .typewriter-cursor {
+      .view-back-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .btn-back {
+      background: var(--surface);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .btn-back:hover { background: var(--ghost-hover); }
+
+    .typewriter-cursor {
         border-right-color: transparent;
       }
     }
@@ -1396,8 +1442,12 @@
 
     <!-- TAB 2: DONATION VIEW -->
     <section id="tab-view" class="view-section">
-      <div class="collapsible-box" id="box-view-filters">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-view-filters')">
+      <div class="view-back-bar">
+        <button type="button" class="btn-back" onclick="switchTab('entries')" aria-label="Back to Entries">&larr; Back to Entries</button>
+        <span class="list-controls-title">Monthly Statement</span>
+      </div>
+      <div class="collapsible-box collapsed" id="box-view-filters">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-view-filters')">
           <span class="trigger-left">
             <span class="trigger-title">Month &amp; Type Filter</span>
           </span>
@@ -1415,8 +1465,8 @@
         </div>
       </div>
 
-      <div class="collapsible-box" id="box-view-kpis">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-view-kpis')">
+      <div class="collapsible-box collapsed" id="box-view-kpis">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-view-kpis')">
           <span class="trigger-left">
             <span class="trigger-title">Filtered KPIs</span>
           </span>
@@ -1441,8 +1491,12 @@
 
     <!-- TAB 3: ANALYTICS -->
     <section id="tab-analytics" class="view-section">
-      <div class="collapsible-box" id="box-analytics-kpis">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-kpis')">
+      <div class="view-back-bar">
+        <button type="button" class="btn-back" onclick="switchTab('entries')" aria-label="Back to Entries">&larr; Back to Entries</button>
+        <span class="list-controls-title">Analytics &amp; Balance</span>
+      </div>
+      <div class="collapsible-box collapsed" id="box-analytics-kpis">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-kpis')">
           <span class="trigger-left">
             <span class="trigger-title">Overall KPIs</span>
           </span>
@@ -1453,8 +1507,8 @@
         </div>
       </div>
 
-      <div class="collapsible-box" id="box-analytics-charts">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-charts')">
+      <div class="collapsible-box collapsed" id="box-analytics-charts">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-charts')">
           <span class="trigger-left">
             <span class="trigger-title">Visual Graphs</span>
           </span>
@@ -1474,8 +1528,8 @@
         </div>
       </div>
 
-      <div class="collapsible-box" id="box-analytics-monthly">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-monthly')">
+      <div class="collapsible-box collapsed" id="box-analytics-monthly">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-monthly')">
           <span class="trigger-left">
             <span class="trigger-title">Monthwise Balance Breakdown</span>
           </span>
@@ -1501,8 +1555,8 @@
         </div>
       </div>
 
-      <div class="collapsible-box" id="box-analytics-types">
-        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-types')">
+      <div class="collapsible-box collapsed" id="box-analytics-types">
+        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-types')">
           <span class="trigger-left">
             <span class="trigger-title">Donor Type Breakdown</span>
           </span>
@@ -1608,7 +1662,7 @@
         </div>
         <div class="modal-footer" id="formModalFooter">
           <button type="button" id="modalDeleteBtn" class="btn btn-danger-soft btn-left" style="display:none;" onclick="deleteFromEditModal()">Delete</button>
-          <button type="button" id="modalCancelBtn" class="btn btn-ghost" onclick="closeFormModal()">Cancel</button>
+          <button type="button" id="modalCancelBtn" class="btn btn-ghost" onclick="closeFormModal()">&larr; Back</button>
           <button type="submit" id="saveBtn" class="btn btn-primary">Save Entry</button>
         </div>
       </form>
@@ -1625,7 +1679,7 @@
       </div>
       <div id="confirmMessage" class="confirm-summary"></div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" onclick="closeConfirmModal()">Cancel</button>
+        <button type="button" class="btn btn-ghost" onclick="closeConfirmModal()">&larr; Back</button>
         <button type="button" id="confirmActionBtn" class="btn btn-danger" onclick="executeConfirmAction()">Delete</button>
       </div>
     </div>
@@ -1687,66 +1741,17 @@
      * Smoothly streams text character-by-character at a slow, readable pace.
      * Cancels any prior animation on the same element and respects prefers-reduced-motion.
      */
-    function streamText(el, text, opts) {
+    /**
+     * Renders text immediately without auto-typing lag for clean senior-friendly readability.
+     */
+    function streamText(el, text) {
       if (!el) return;
       stopStream(el);
-
-      const fullText = String(text === undefined || text === null ? '' : text);
-      const options = opts || {};
-      const speedMs = typeof options.speedMs === 'number' ? options.speedMs : 44;
-      const showCursor = options.cursor !== false;
-
-      if (!fullText || prefersReducedMotion()) {
-        el.textContent = fullText;
-        return;
-      }
-
-      el.textContent = '';
-      if (showCursor) {
-        el.classList.add('typewriter-cursor');
-      }
-
-      let index = 0;
-      function step() {
-        index += 1;
-        el.textContent = fullText.slice(0, index);
-        if (index < fullText.length) {
-          const ch = fullText.charAt(index - 1);
-          const pause = (ch === '.' || ch === ',' || ch === '•' || ch === ':') ? speedMs * 2.1 : speedMs;
-          const timer = setTimeout(step, pause);
-          streamTimers.set(el, timer);
-        } else {
-          streamTimers.delete(el);
-          if (showCursor) {
-            const endTimer = setTimeout(function () {
-              el.classList.remove('typewriter-cursor');
-              streamTimers.delete(el);
-            }, 420);
-            streamTimers.set(el, endTimer);
-          }
-        }
-      }
-
-      const startDelay = typeof options.delayMs === 'number' ? options.delayMs : 0;
-      const initTimer = setTimeout(step, startDelay);
-      streamTimers.set(el, initTimer);
+      el.textContent = String(text === undefined || text === null ? '' : text);
     }
 
-    function streamGroupEntries(groupEl) {
-      if (!groupEl || prefersReducedMotion()) return;
-      const cards = groupEl.querySelectorAll('.entry-card');
-      cards.forEach(function (card, idx) {
-        if (idx > 6) return;
-        const titleEl = card.querySelector('.entry-title');
-        const remarksEl = card.querySelector('.entry-remarks');
-        const baseDelay = Math.min(idx * 120, 480);
-        if (titleEl) {
-          streamText(titleEl, titleEl.textContent, { speedMs: 42, delayMs: baseDelay, cursor: true });
-        }
-        if (remarksEl) {
-          streamText(remarksEl, remarksEl.textContent, { speedMs: 40, delayMs: baseDelay + 180, cursor: false });
-        }
-      });
+    function streamGroupEntries() {
+      // Instant rendering enabled; no animated character streaming.
     }
 
     function initTheme() {
@@ -2078,8 +2083,8 @@
       const bankTitle = isPrivacyHidden ? 'Bank / UPI' : ('Bank / UPI: ' + formatRs(bank) + ' (' + bankPct.toFixed(1) + '%)');
 
       bar.innerHTML =
-        (cash > 0 ? '<div class="prop-seg seg-cash" style="width:' + cashPct.toFixed(2) + '%" title="' + cashTitle + '">' + cashLabel + '</div>' : '') +
-        (bank > 0 ? '<div class="prop-seg seg-bank" style="width:' + bankPct.toFixed(2) + '%" title="' + bankTitle + '">' + bankLabel + '</div>' : '');
+        (cash > 0 ? '<div class="prop-seg seg-cash" style="width:' + cashPct.toFixed(2) + '%" title="' + escapeHtml(cashTitle) + '">' + cashLabel + '</div>' : '') +
+        (bank > 0 ? '<div class="prop-seg seg-bank" style="width:' + bankPct.toFixed(2) + '%" title="' + escapeHtml(bankTitle) + '">' + bankLabel + '</div>' : '');
 
       const cashPctStr = isPrivacyHidden ? '••%' : (cashPct.toFixed(1) + '%');
       const bankPctStr = isPrivacyHidden ? '••%' : (bankPct.toFixed(1) + '%');
@@ -2240,7 +2245,7 @@
 
       const groups = groupEntriesByMonth(entries);
       el.innerHTML = groups.map(function (g, gIdx) {
-        const isExpanded = gIdx === 0;
+        const isExpanded = false;
         const collapsedClass = isExpanded ? '' : ' collapsed';
         const cardsHtml = g.items.map(function (e, idx) {
           return buildEntryCardHtml(e, idx, showEditDelete);
@@ -2739,7 +2744,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function showToast(msg, isError) {
@@ -2748,7 +2754,7 @@
       t.className = 'toast' + (isError ? ' error' : '');
       t.style.display = 'block';
       streamText(t, msg, { speedMs: 38, cursor: false });
-      const duration = Math.max(3200, String(msg || '').length * 45 + 1600);
+      const duration = 3500;
       toastHideTimer = setTimeout(function () { t.style.display = 'none'; }, duration);
     }
   </script>
