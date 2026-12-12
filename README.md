@@ -8,7 +8,7 @@
 [![Google Sheets](https://img.shields.io/badge/Database-Google%20Sheets%20%2F%20Excel-0F9D58?style=for-the-badge&logo=googlesheets&logoColor=white)](#spreadsheet-schema)
 [![Chart.js](https://img.shields.io/badge/Charts-Chart.js%204.4.7-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)](https://www.chartjs.org/)
 [![Accessibility](https://img.shields.io/badge/Accessibility-Senior--Friendly%20UI-6366F1?style=for-the-badge)](#highlights--accessibility)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
 
 <p align="center">
   <a href="#-architecture">Architecture</a> •
@@ -162,5 +162,9 @@ Yes! All formulas in `Donation & Monthwise Balance Tracker.xlsx` use standard `S
 ---
 
 <div align="center">
-  <sub>Built with care for transparent community &amp; temple fund stewardship • Licensed under <a href="LICENSE">MIT</a></sub>
+  <sub>Built with care for transparent community &amp; temple fund stewardship • Licensed under <a href="LICENSE">GPL-3.0</a></sub>
 </div>
+
+## License
+
+Current project releases are licensed under [GNU GPL-3.0-only](LICENSE). Earlier MIT-licensed releases retain their original permissions; their copyright and permission notice is preserved in [LICENSES/previous-MIT.txt](LICENSES/previous-MIT.txt). Separately licensed third-party components retain their own terms.
