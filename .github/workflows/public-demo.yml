@@ -1,0 +1,40 @@
+name: Public demo
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['Index.html', 'Code.gs', 'scripts/*demo*', 'tests/public-demo.test.mjs', '.github/workflows/public-demo.yml']
+  push:
+    branches: [main]
+    paths: ['Index.html', 'Code.gs', 'scripts/*demo*', 'tests/public-demo.test.mjs', '.github/workflows/public-demo.yml']
+permissions:
+  contents: read
+concurrency:
+  group: public-demo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/public-demo.test.mjs
+      - run: node scripts/build-demo.mjs
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist/donation-demo
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
