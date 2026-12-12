@@ -23,6 +23,12 @@
 
 ---
 
+## Live public demo
+
+**[Explore the Donation & Balance Tracker](https://asish312.github.io/Donation-Monthwise-Balance-Tracker-project/)** — available once GitHub Pages is activated. Explore 48 fictional contributions across six months, search and filter the ledger, inspect cash/bank and donor-type breakdowns, and try privacy, theme and text-size controls. The preview uses the actual frontend and existing pure analytics function, not your workbook. It is read-only; saving, deleting and server PDF export require a private installation.
+
+Local preview: `node --test tests/public-demo.test.mjs && node scripts/build-demo.mjs`, then `python -m http.server 8000 --directory dist/donation-demo`. To publish, select GitHub Actions under Settings → Pages. The workflow publishes only generated preview files, not the sample workbook or Apps Script source.
+
 ## ✨ Why This Project?
 
 Managing temple, community, or trust donations across paper ledgers and spreadsheets is error-prone and intimidating for non-technical volunteers. **Donation & Monthwise Balance Tracker** turns a standard Google Sheet into a fast, accessible, mobile-first web application with **zero hosting cost**, **instant PDF statements**, and **real-time cumulative analytics**.
