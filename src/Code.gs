@@ -167,8 +167,8 @@ function normalizeEmail_(email) {
 
 /**
  * Reads boolean Script Property ENABLE_EMAIL_OTP.
- * Defaults to true when unset so existing OTP deployments keep working safely.
- * Set ENABLE_EMAIL_OTP = false for simple ALLOWED_USERS email login (no OTP email).
+ * Defaults to false (simple ALLOWED_USERS email login) when unset.
+ * Set ENABLE_EMAIL_OTP = true to enable 6-digit Email OTP verification.
  * @param {Object<string, string>} props Script properties map.
  * @returns {boolean}
  * @private
@@ -177,7 +177,7 @@ function isEmailOtpEnabled_(props) {
   const raw = props && props.ENABLE_EMAIL_OTP !== undefined
     ? String(props.ENABLE_EMAIL_OTP).trim().toLowerCase()
     : '';
-  if (!raw) return true;
+  if (!raw) return false;
   return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
 }
 
@@ -191,7 +191,7 @@ function getAuthConfig() {
     return { otpEnabled: isEmailOtpEnabled_(props) };
   } catch (err) {
     logEvent_('ERROR', 'GET_AUTH_CONFIG_FAILED', err && err.message ? err.message : String(err));
-    return { otpEnabled: true };
+    return { otpEnabled: false };
   }
 }
 

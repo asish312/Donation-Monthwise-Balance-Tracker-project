@@ -2591,7 +2591,7 @@
         </svg>
       </div>
       <h2 id="authGateTitle">Sign In to Tracker</h2>
-      <p class="auth-subtitle" id="authGateSubtitle">Enter your authorized email address. We&rsquo;ll send a 6-digit verification code &mdash; no password needed.</p>
+      <p class="auth-subtitle" id="authGateSubtitle">Enter your authorized email address to open the tracker.</p>
       <div id="authAlert" class="auth-alert" role="alert"></div>
 
       <form id="authEmailForm" class="auth-form" onsubmit="submitOtpEmail(event)">
@@ -2599,7 +2599,7 @@
           <label for="authEmailInput">Authorized Email Address</label>
           <input id="authEmailInput" class="input" type="email" autocomplete="email" placeholder="e.g., name@gmail.com" required>
         </div>
-        <button type="submit" id="authSendOtpBtn" class="btn btn-primary" style="width:100%;min-height:48px;">Send Verification Code</button>
+        <button type="submit" id="authSendOtpBtn" class="btn btn-primary" style="width:100%;min-height:48px;">Sign In</button>
       </form>
 
       <form id="authCodeForm" class="auth-form" style="display:none;" onsubmit="submitOtpCode(event)">
@@ -2631,7 +2631,7 @@
     const PRINT_SUBTITLE_STORAGE_KEY = 'dbt_print_subtitle';
     const AUTH_TOKEN_STORAGE_KEY = 'dbt_auth_token';
     let currentAuthToken = '';
-    let isOtpModeEnabled = true;
+    let isOtpModeEnabled = false;
     let otpPendingEmail = '';
     let otpResendTimer = null;
     let otpCooldownLeft = 0;
@@ -2919,10 +2919,10 @@
       if (isPublicDemoMode()) return;
       google.script.run
         .withSuccessHandler(function (cfg) {
-          applyAuthModeUi(cfg ? cfg.otpEnabled : true);
+          applyAuthModeUi(cfg ? cfg.otpEnabled : false);
         })
         .withFailureHandler(function () {
-          // Keep safe default (OTP mode) if config check fails
+          // Keep default simple login mode if config check fails
         })
         .getAuthConfig();
     }
