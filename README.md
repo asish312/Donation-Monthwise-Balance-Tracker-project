@@ -77,7 +77,7 @@ flowchart LR
 | :--- | :--- |
 | **👵 Senior-Friendly UX** | High-contrast dark/light themes, **A+ Large Text** toggle, 44px+ touch targets, instant rendering (zero auto-typing lag), local timezone date defaults, and clear **Back** buttons in every view & modal. |
 | **📅 Daily & Monthly Views** | Segmented **Monthly / Daily** toggles in both **Entries** and **View** tabs, with a quick date picker + **Today** button for daily checking and statements. |
-| **🔒 Email OTP Allowlist Login** | Works cleanly even with **multiple Gmail accounts** signed into Chrome/Firefox — zero Sheet sharing, zero unverified-app popups! Listed `ALLOWED_USERS` verify via a 6-digit email OTP and stay signed in for **30 days** using HMAC-SHA256 tokens re-checked against `ALLOWED_USERS` on every request. |
+| **👋 Signed-in Greeting & Audit Logging** | Deployed with **Execute as: Me** + **Anyone with Google account**. Zero login popups or Sheet sharing — silently logs Google user email (when provided), structured events, and `ERR-XXXX-XXXX` error references to Cloud Logs (plus optional `AUDIT_LOG_SHEET` tab), and shows a minimalist `Hello, <User>` badge when available. |
 | **👁️ One-Tap Privacy Mask** | Click the eye icon in the header to mask all rupee figures (`Rs. ••••`) when viewing the tracker in public. Print modal warns if masking is active so magazines never publish hidden amounts by accident. |
 | **📊 6 Publication-Ready Graphs** | Scoped **Overall** or **Monthly** Chart.js analytics with direct print-readable labels & pill halos, data-driven palette, and refined gridlines: Collections & Balance Trend (monthly or daily), Donor Type Share, Cash vs Bank/UPI Split, Donor Count & Avg Gift / Weekly Breakdown, Mode by Donor Type, and Contribution Size Distribution. |
 | **🖨️ Magazine Print & High-Res PNG Export** | **Print for Magazine** modal with A4 Portrait/Landscape, custom title/subtitle, section/chart checkboxes, and Grayscale mode, plus per-chart and batch **white-background PNG** downloads and **CSV** exports. |
@@ -124,9 +124,7 @@ Go to **Project Settings → Script Properties → Add script property** and set
 | `SHEET_ENTRIES` | `Donations Entry` | Exact name of the ledger tab |
 | `DATA_START_ROW` | `2` | First data row below headers (`>= 2`) |
 | `DONOR_TYPES` | `Individual,Organization / Business,Hundi,Anonymous` | Comma-separated donor categories |
-| `ALLOWED_USERS` | `test@gmail.com,test2@gmail.com` | Comma-separated authorized Google account emails (case-insensitive). Unauthorized users see an Access Denied message directing them to the Jai Jagannath Admin Team. |
-| `ENABLE_EMAIL_OTP` | `false` *(default)* or `true` | Optional boolean flag (defaults to `false`). Script owner opens with zero popup automatically; for others, `false` = simple one-step email allowlist login (no email sent) and `true` = 6-digit Email OTP verification. |
-| `OWNER_EMAIL` | `owner@gmail.com` | Optional override for silent owner auto-open (defaults to the Apps Script effective owner automatically). |
+| `AUDIT_LOG_SHEET` | `Audit Log` *(optional)* | If set, mirrors structured app events and `ERR-XXXX-XXXX` errors into a spreadsheet tab in addition to Apps Script Executions logs. |
 
 </details>
 
@@ -135,8 +133,8 @@ Go to **Project Settings → Script Properties → Add script property** and set
 
 1. Open `test.gs`, select **`runAllTests`** in the toolbar, and click **Run** to verify live CRUD, validation, concurrency guards, PDF export, and security checks.
 2. Click **Deploy → New deployment → Web app**.
-3. Set **Execute as:** `Me` and **Who has access:** `Anyone` *(visitors authenticate with the built-in Email OTP screen against `ALLOWED_USERS` — no Google Sheet sharing or multi-account Chrome profile issues!)*.
-4. In the Apps Script editor toolbar, select **`authorizeApp`** and click **Run** once to approve `spreadsheets` and `script.send_mail` permissions.
+3. Set **Execute as:** `Me` and **Who has access:** `Anyone with Google account` *(no login popups or Google Sheet sharing required; logs who accesses when Google provides the email)*.
+4. In the Apps Script editor toolbar, select **`authorizeApp`** and click **Run** once to approve `spreadsheets` and `userinfo.email` permissions.
 4. Open the Web App URL on mobile or desktop and bookmark it to your home screen!
 
 </details>
@@ -160,12 +158,12 @@ Go to **Project Settings → Script Properties → Add script property** and set
 
 ## 🛡️ Production Security & Guardrails
 
-- **Fail-Closed Email Allowlist (`ALLOWED_USERS`):** Every server entry point (`doGet`, `getAppData`, `exportDonationViewPdf`, `addDonation`, `updateDonation`, `deleteDonation`) validates the caller's email via `requireAuthorizedUser_()`. If `ALLOWED_USERS` is unset, only the script owner is allowed.
+- **Structured Logging & Error References:** `logEvent_()` and `handleServerError_()` log actions, caller email (when provided by Google), and `ERR-XXXX-XXXX` error reference IDs to Apps Script **Executions** (and optional `AUDIT_LOG_SHEET` tab).
 - **Formula Injection Defense:** `sanitizeCellText_()` (server) and `csvCell()` (client CSV export) neutralize leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters.
 - **Strict Calendar & Numeric Validation:** Rejects impossible dates (e.g., `2026-02-31`), malformed month keys, negative/NaN/Infinity values, and oversized text payloads (`>200` chars name, `>500` chars remarks).
 - **Optimistic Concurrency Control:** `LockService.getScriptLock()` + `slNo` mismatch detection prevents stale updates or accidental deletions.
-- **XSS-Hardened UI & Pinned Dependencies:** All user-supplied values and Access Denied email badges are HTML/XML escaped (`&`, `<`, `>`, `"`, `'`), and Chart.js is pinned to `v4.4.7`.
-- **Zero Secrets in Source:** Spreadsheet IDs, sheet names, and `ALLOWED_USERS` live exclusively in Apps Script **Script Properties**.
+- **XSS-Hardened UI & Pinned Dependencies:** All user-supplied values are HTML/XML escaped (`&`, `<`, `>`, `"`, `'`), and Chart.js is pinned to `v4.4.7`.
+- **Zero Secrets in Source:** Spreadsheet IDs and sheet names live exclusively in Apps Script **Script Properties**.
 
 ---
 
@@ -175,7 +173,6 @@ Run **`runAllTests()`** directly inside the Apps Script Editor. All test rows ar
 
 | Suite | Coverage |
 | :--- | :--- |
-| `testAccessControl` | Validates `ALLOWED_USERS` parsing, case-insensitive matching, unlisted rejection, and XSS-escaped Access Denied page |
 | `testLiveCrudLifecycle` | End-to-end Create → Read → Update → Formula check → Delete & baseline restoration |
 | `testValidationErrors` | Invalid date formats, blank donor names, zero totals, and header-row protection |
 | `testStaleSlNoRejection` | Verifies mismatched `Sl No` blocks stale updates and deletes without modifying data |

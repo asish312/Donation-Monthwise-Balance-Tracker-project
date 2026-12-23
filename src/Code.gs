@@ -1,39 +1,41 @@
 /**
  * Donation & Monthwise Balance Tracker — Google Apps Script Backend
  * Production-hardened with Script Properties config, LockService concurrency,
- * optimistic Sl No guards, formula-injection sanitization, and PDF statement export.
+ * optimistic Sl No guards, formula-injection sanitization, structured Cloud logging,
+ * and compact A4 PDF statement export.
  */
 
 const MAX_DONOR_NAME_LEN = 200;
 const MAX_REMARKS_LEN = 500;
 const LOCK_TIMEOUT_MS = 15000;
 const ADMIN_TEAM_NAME = 'Jai Jagannath Admin Team';
-const ACCESS_DENIED_PREFIX = '[ACCESS_DENIED] ';
 const MAX_CLIENT_LOG_LEN = 400;
-const OTP_TTL_SECONDS = 600;          // 10 minutes
-const OTP_RESEND_COOLDOWN_SECONDS = 60;
-const OTP_MAX_ATTEMPTS = 5;
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-/**
- * Generates a short human-readable reference ID for correlating user errors with Cloud Logs.
- * @returns {string}
- * @private
- */
 function makeErrorRef_() {
   return 'ERR-' + Math.floor(1000 + Math.random() * 9000) + '-' + Date.now().toString(36).slice(-4).toUpperCase();
 }
 
+function readScriptProperties_() {
+  return PropertiesService.getScriptProperties().getProperties() || {};
+}
+
 /**
- * Writes a structured single-line log to Apps Script Cloud Logs (Executions tab)
- * and optionally appends a row to the sheet configured by Script Property AUDIT_LOG_SHEET.
- * Never throws, so logging failures can never break user workflows.
- * @param {string} level 'INFO' | 'WARN' | 'ERROR'
- * @param {string} action Short action identifier.
- * @param {string} message Human-readable details.
- * @param {Object=} meta Optional metadata (userEmail, ref, extra).
+ * Silently reads the signed-in Google account email for logging & greeting.
+ * Never throws or blocks access if Google omits the email or scope is pending.
+ * @returns {string}
  * @private
  */
+function safeGetActiveEmail_() {
+  try {
+    const userObj = Session.getActiveUser();
+    return userObj && typeof userObj.getEmail === 'function'
+      ? String(userObj.getEmail() || '').trim().toLowerCase()
+      : '';
+  } catch (ignore) {
+    return '';
+  }
+}
+
 function logEvent_(level, action, message, meta) {
   try {
     const lvl = String(level || 'INFO').toUpperCase();
@@ -46,29 +48,15 @@ function logEvent_(level, action, message, meta) {
       String(message || '')
     ].filter(Boolean);
     const line = parts.join(' | ');
-
-    if (lvl === 'ERROR') {
-      console.error(line);
-    } else if (lvl === 'WARN') {
-      console.warn(line);
-    } else {
-      console.log(line);
-    }
-
-    // Optional persistent sheet Audit Log (only if AUDIT_LOG_SHEET property is explicitly set)
+    if (lvl === 'ERROR') console.error(line);
+    else if (lvl === 'WARN') console.warn(line);
+    else console.log(line);
     if (info.props && info.props.AUDIT_LOG_SHEET && info.props.SPREADSHEET_ID) {
       appendAuditLogRow_(info.props, lvl, action, info.userEmail || '', info.ref || '', message);
     }
-  } catch (ignore) {
-    // Logging must never interrupt execution
-  }
+  } catch (ignore) {}
 }
 
-/**
- * Best-effort append to an optional Audit Log sheet tab.
- * Silently skips if caller only has View access to the Google Sheet.
- * @private
- */
 function appendAuditLogRow_(props, level, action, userEmail, ref, message) {
   try {
     const logSheetName = String(props.AUDIT_LOG_SHEET || '').trim();
@@ -82,28 +70,11 @@ function appendAuditLogRow_(props, level, action, userEmail, ref, message) {
     }
     const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
     const ts = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss');
-    const safeMsg = sanitizeCellText_(String(message || '').slice(0, 500));
-    sheet.appendRow([ts, level, action, userEmail || '(unknown)', ref || '', safeMsg]);
-  } catch (ignore) {
-    // View-only users or locked sheets cannot write audit rows; Cloud Logs still capture everything
-  }
+    sheet.appendRow([ts, level, action, userEmail || '(not provided)', ref || '', sanitizeCellText_(String(message || '').slice(0, 500))]);
+  } catch (ignore) {}
 }
 
-/**
- * Handles errors consistently across RPC functions: logs full details with a reference ID
- * and rethrows a clean, user-friendly error message without exposing internal stack traces.
- * @param {string} action RPC function name.
- * @param {Error} err Caught error.
- * @param {string} fallbackMsg Friendly fallback message.
- * @param {string=} userEmail Authenticated caller email if known.
- * @param {Object=} props Preloaded Script Properties map if available.
- * @private
- */
 function handleServerError_(action, err, fallbackMsg, userEmail, props) {
-  if (err && err.isAuthError) {
-    logEvent_('WARN', action + '_AUTH_DENIED', err.message, { userEmail: err.userEmail || userEmail || '', props: props });
-    throw new Error(err.message);
-  }
   if (err && err.isValidationError) {
     logEvent_('WARN', action + '_VALIDATION', err.message, { userEmail: userEmail || '', props: props });
     throw new Error(err.message);
@@ -115,656 +86,21 @@ function handleServerError_(action, err, fallbackMsg, userEmail, props) {
   throw new Error(rawMsg + ' (Ref: ' + ref + '). If this persists, contact the ' + ADMIN_TEAM_NAME + ' with this reference.');
 }
 
-/**
- * Optional client-side error reporter so frontend issues (PDF, PNG, print, runtime)
- * are recorded inside Apps Script Cloud Logs with context.
- * @param {string} level 'WARN' | 'ERROR' | 'INFO'
- * @param {string} context Short label (e.g., 'CLIENT_RUNTIME', 'PRINT_ERROR').
- * @param {string} message Error description.
- */
-/**
- * Logs a client-side event into Apps Script Cloud Logs with context.
- * @param {string} level 'WARN' | 'ERROR' | 'INFO'
- * @param {string} context Short label (e.g., 'RUNTIME', 'PRINT_PREP').
- * @param {string} message Error description.
- * @param {string=} authToken Optional session token to attribute log to caller email.
- */
-function logClientEvent(level, context, message, authToken) {
+function logClientEvent(level, context, message) {
   try {
-    let callerEmail = '(unauthenticated)';
-    if (authToken) {
-      const props = readScriptProperties_();
-      const verified = verifySessionToken_(authToken, props);
-      if (verified) callerEmail = verified;
-    }
     const safeLvl = (level === 'ERROR' || level === 'WARN') ? level : 'INFO';
     const safeCtx = String(context || 'CLIENT').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'CLIENT';
     const safeMsg = String(message || '').replace(/[\r\n]+/g, ' ').slice(0, MAX_CLIENT_LOG_LEN);
-    logEvent_(safeLvl, 'CLIENT_' + safeCtx, safeMsg, { userEmail: callerEmail });
-  } catch (ignore) {
-    // Never fail client calls due to logging
-  }
+    logEvent_(safeLvl, 'CLIENT_' + safeCtx, safeMsg, { userEmail: safeGetActiveEmail_() || '(not provided)' });
+  } catch (ignore) {}
 }
 
-/**
- * Safely reads all Script Properties once per request.
- * @returns {Object<string, string>}
- * @private
- */
-function readScriptProperties_() {
-  return PropertiesService.getScriptProperties().getProperties() || {};
-}
-
-/**
- * Normalizes an email address for case-insensitive comparison.
- * @param {string} email Raw email value.
- * @returns {string}
- * @private
- */
-function normalizeEmail_(email) {
-  return String(email || '').trim().toLowerCase();
-}
-
-/**
- * Reads boolean Script Property ENABLE_EMAIL_OTP.
- * Defaults to false (simple ALLOWED_USERS email login) when unset.
- * Set ENABLE_EMAIL_OTP = true to enable 6-digit Email OTP verification.
- * @param {Object<string, string>} props Script properties map.
- * @returns {boolean}
- * @private
- */
-function isEmailOtpEnabled_(props) {
-  const raw = props && props.ENABLE_EMAIL_OTP !== undefined
-    ? String(props.ENABLE_EMAIL_OTP).trim().toLowerCase()
-    : '';
-  if (!raw) return false;
-  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
-}
-
-/**
- * Attempts silent auto-login ONLY when Google confirms the caller is the script owner
- * (activeEmail === effectiveEmail, or matches optional Script Property OWNER_EMAIL).
- * Never throws and never affects non-owner visitors.
- * @param {Object<string, string>} props Script properties map.
- * @returns {{token: string, email: string, expiresAt: number}|null}
- * @private
- */
-function tryAutoLoginOwner_(props) {
-  try {
-    if (typeof Session === 'undefined' || !Session.getActiveUser || !Session.getEffectiveUser) {
-      return null;
-    }
-    const activeEmail = normalizeEmail_(Session.getActiveUser().getEmail());
-    const effectiveEmail = normalizeEmail_(Session.getEffectiveUser().getEmail());
-    const configuredOwner = normalizeEmail_(props && props.OWNER_EMAIL ? props.OWNER_EMAIL : '');
-    const ownerEmail = configuredOwner || effectiveEmail;
-    if (!activeEmail || !ownerEmail || activeEmail !== ownerEmail) {
-      return null;
-    }
-    const allowedUsers = getAllowedUsers_(props);
-    if (allowedUsers.length > 0 && allowedUsers.indexOf(activeEmail) === -1) {
-      return null;
-    }
-    const session = issueSessionToken_(activeEmail, props);
-    logEvent_('INFO', 'OWNER_AUTO_LOGIN', 'Auto-opened session for script owner', { userEmail: activeEmail, props: props });
-    return session;
-  } catch (ignore) {
-    // If userinfo.email scope is not approved yet or Google hides email, fall back smoothly to login form
-    return null;
-  }
-}
-
-/**
- * Returns non-sensitive authentication mode config for the login screen,
- * plus an auto-issued session when the verified script owner opens the app.
- * @returns {{otpEnabled: boolean, autoSession: Object|null}}
- */
-function getAuthConfig() {
-  try {
-    const props = readScriptProperties_();
-    const otpEnabled = isEmailOtpEnabled_(props);
-    const autoSession = tryAutoLoginOwner_(props);
-    return { otpEnabled: otpEnabled, autoSession: autoSession };
-  } catch (err) {
-    logEvent_('ERROR', 'GET_AUTH_CONFIG_FAILED', err && err.message ? err.message : String(err));
-    return { otpEnabled: false, autoSession: null };
-  }
-}
-
-/**
- * Simple allowlist login used ONLY when Script Property ENABLE_EMAIL_OTP is false.
- * Strictly blocked when ENABLE_EMAIL_OTP is true so OTP cannot be bypassed.
- * @param {string} rawEmail User-entered email address.
- * @returns {{token: string, email: string, expiresAt: number}}
- */
-function loginWithEmail(rawEmail) {
-  try {
-    const props = readScriptProperties_();
-    if (isEmailOtpEnabled_(props)) {
-      logEvent_('WARN', 'SIMPLE_LOGIN_BLOCKED', 'Attempted simple login while ENABLE_EMAIL_OTP=true', { props: props });
-      throw validationError_('Email OTP verification is enabled. Please request a 6-digit verification code.');
-    }
-
-    const email = normalizeEmail_(rawEmail);
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw validationError_('Please enter a valid email address.');
-    }
-
-    const allowedUsers = getAllowedUsers_(props);
-    if (allowedUsers.length === 0) {
-      logEvent_('WARN', 'SIMPLE_LOGIN_DENIED_EMPTY_LIST', 'ALLOWED_USERS not configured', { userEmail: email, props: props });
-      throw authError_(
-        'Access is not configured yet (ALLOWED_USERS is empty). Please connect with the ' + ADMIN_TEAM_NAME + '.',
-        email
-      );
-    }
-
-    if (allowedUsers.indexOf(email) === -1) {
-      logEvent_('WARN', 'SIMPLE_LOGIN_DENIED_NOT_LISTED', 'Unlisted email tried simple login', { userEmail: email, props: props });
-      throw authError_(
-        'You do not have access with ' + email + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
-        email
-      );
-    }
-
-    const session = issueSessionToken_(email, props);
-    logEvent_('INFO', 'SIMPLE_LOGIN_SUCCESS', 'Issued 30-day session token (OTP disabled)', { userEmail: email, props: props });
-    return session;
-  } catch (err) {
-    handleServerError_('SIMPLE_LOGIN', err, 'Unable to sign in right now.');
-  }
-}
-
-/**
- * Parses comma-separated emails from ALLOWED_USERS Script Property.
- * @param {Object<string, string>} props Script properties map.
- * @returns {Array<string>}
- * @private
- */
-function getAllowedUsers_(props) {
-  const raw = props && props.ALLOWED_USERS ? String(props.ALLOWED_USERS) : '';
-  if (!raw.trim()) return [];
-  return raw
-    .split(',')
-    .map(normalizeEmail_)
-    .filter(function (e) { return e.length > 0 && e.indexOf('@') > 0; });
-}
-
-/**
- * Safely reads an email from a GoogleAppsScript User object without throwing.
- * @param {GoogleAppsScript.Base.User} userObj User returned by Session.
- * @returns {string}
- * @private
- */
-function safeGetUserEmail_(userObj) {
-  try {
-    return userObj && typeof userObj.getEmail === 'function' ? normalizeEmail_(userObj.getEmail()) : '';
-  } catch (err) {
-    return '';
-  }
-}
-
-/**
- * Constant-time string comparison to avoid timing side channels on HMAC/OTP checks.
- * @private
- */
-function constantTimeEquals_(a, b) {
-  const s1 = String(a || '');
-  const s2 = String(b || '');
-  if (s1.length !== s2.length) return false;
-  let diff = 0;
-  for (let i = 0; i < s1.length; i++) {
-    diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-/**
- * Computes a short safe cache key hash for an email address.
- * @private
- */
-function emailCacheKey_(prefix, email) {
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, normalizeEmail_(email));
-  const hex = digest.slice(0, 12).map(function (b) {
-    return ('0' + (b & 0xff).toString(16)).slice(-2);
-  }).join('');
-  return prefix + hex;
-}
-
-/**
- * Reads or lazily generates the HMAC signing secret stored in Script Properties.
- * @private
- */
-function getOrCreateAuthSecret_(props) {
-  const existing = props && props.AUTH_SECRET ? String(props.AUTH_SECRET).trim() : '';
-  if (existing.length >= 24) return existing;
-  const generated = Utilities.getUuid() + '-' + Utilities.getUuid();
-  try {
-    PropertiesService.getScriptProperties().setProperty('AUTH_SECRET', generated);
-    if (props) props.AUTH_SECRET = generated;
-  } catch (err) {
-    logEvent_('ERROR', 'AUTH_SECRET_SAVE_FAILED', String(err && err.message ? err.message : err));
-    throw new Error('Unable to initialize signing secret in Script Properties.');
-  }
-  return generated;
-}
-
-/**
- * Encodes UTF-8 string or bytes as URL-safe Base64 without padding.
- * @private
- */
-function toBase64Url_(input) {
-  const b64 = typeof input === 'string'
-    ? Utilities.base64EncodeWebSafe(input, Utilities.Charset.UTF_8)
-    : Utilities.base64EncodeWebSafe(input);
-  return b64.replace(/=+$/g, '');
-}
-
-/**
- * Generates a 6-digit numeric OTP using UUID randomness.
- * @private
- */
-function generateOtpCode_() {
-  const raw = Utilities.getUuid().replace(/[^0-9]/g, '');
-  let digits = raw.slice(0, 6);
-  while (digits.length < 6) {
-    digits += String(Math.floor(Math.random() * 10));
-  }
-  return digits;
-}
-
-/**
- * Issues a signed 30-day HMAC-SHA256 session token for an authorized email.
- * @private
- */
-function issueSessionToken_(email, props) {
-  const normalized = normalizeEmail_(email);
-  const now = Date.now();
-  const exp = now + SESSION_TTL_MS;
-  const payloadJson = JSON.stringify({ email: normalized, iat: now, exp: exp });
-  const payloadB64 = toBase64Url_(payloadJson);
-  const secret = getOrCreateAuthSecret_(props);
-  const sigBytes = Utilities.computeHmacSha256Signature(payloadB64, secret);
-  const sigB64 = toBase64Url_(sigBytes);
-  return { token: payloadB64 + '.' + sigB64, email: normalized, expiresAt: exp };
-}
-
-/**
- * Verifies a signed session token's signature and expiration.
- * Returns normalized email if valid, or empty string otherwise.
- * @private
- */
-function verifySessionToken_(token, props) {
-  try {
-    const raw = String(token || '').trim();
-    const parts = raw.split('.');
-    if (parts.length !== 2 || !parts[0] || !parts[1]) return '';
-    const secret = props && props.AUTH_SECRET ? String(props.AUTH_SECRET).trim() : '';
-    if (!secret) return '';
-    const expectedSig = toBase64Url_(Utilities.computeHmacSha256Signature(parts[0], secret));
-    if (!constantTimeEquals_(parts[1], expectedSig)) return '';
-
-    const padded = parts[0] + new Array((4 - (parts[0].length % 4)) % 4 + 1).join('=');
-    const jsonStr = Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString('UTF-8');
-    const payload = JSON.parse(jsonStr);
-    if (!payload || !payload.email || !payload.exp || Date.now() > Number(payload.exp)) {
-      return '';
-    }
-    return normalizeEmail_(payload.email);
-  } catch (ignore) {
-    return '';
-  }
-}
-
-/**
- * One-click helper to trigger Google OAuth consent for required scopes
- * (spreadsheets + script.send_mail) inside the Apps Script Editor.
- * Run once after updating Code.gs and appsscript.json.
- */
 function authorizeApp() {
   const props = readScriptProperties_();
   const cfg = getConfig_(props);
   const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
-  const otpEnabled = isEmailOtpEnabled_(props);
-  const allowed = getAllowedUsers_(props);
-  getOrCreateAuthSecret_(props);
-  let mailInfo = 'skipped (ENABLE_EMAIL_OTP=false)';
-  if (otpEnabled) {
-    mailInfo = String(MailApp.getRemainingDailyQuota());
-  }
-  logEvent_('INFO', 'AUTHORIZE_APP', 'OK | otpEnabled=' + otpEnabled + ' | sheet="' + ss.getName() + '" | mailQuota=' + mailInfo + ' | allowedUsers=' + allowed.length, { props: props });
-}
-
-/**
- * Diagnostic helper to inspect auth mode, ALLOWED_USERS count, Mail quota, and Sheet access.
- * Never prints other users' emails.
- */
-function debugAuthStatus() {
-  const props = readScriptProperties_();
-  const otpEnabled = isEmailOtpEnabled_(props);
-  const allowedUsers = getAllowedUsers_(props);
-  let sheetStatus = 'NOT CHECKED';
-  let mailQuota = otpEnabled ? 'UNKNOWN' : 'N/A (OTP disabled)';
-  try {
-    const cfg = getConfig_(props);
-    const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
-    sheetStatus = 'OK ("' + ss.getName() + '")';
-  } catch (err) {
-    sheetStatus = 'ERROR: ' + (err && err.message ? err.message : err);
-  }
-  if (otpEnabled) {
-    try {
-      mailQuota = String(MailApp.getRemainingDailyQuota());
-    } catch (err) {
-      mailQuota = 'ERROR: ' + (err && err.message ? err.message : err);
-    }
-  }
-  console.log(
-    'debugAuthStatus | authMode=' + (otpEnabled ? 'EMAIL_OTP' : 'SIMPLE_ALLOWLIST') +
-    ' | allowedUsersCount=' + allowedUsers.length +
-    ' | hasAuthSecret=' + Boolean(props.AUTH_SECRET) +
-    ' | mailQuotaRemaining=' + mailQuota +
-    ' | sheetAccess=' + sheetStatus
-  );
-}
-
-/**
- * Checks whether a stored client session token is valid and still in ALLOWED_USERS.
- * @param {string} authToken Signed session token.
- * @returns {{authenticated: boolean, email: string, reason: string}}
- */
-function checkSession(authToken) {
-  try {
-    const props = readScriptProperties_();
-    const allowedUsers = getAllowedUsers_(props);
-    const email = verifySessionToken_(authToken, props);
-    if (!email) {
-      return { authenticated: false, email: '', reason: '' };
-    }
-    if (allowedUsers.length === 0) {
-      return {
-        authenticated: false,
-        email: email,
-        reason: 'Authorized users list (ALLOWED_USERS) is not configured yet. Please connect with the ' + ADMIN_TEAM_NAME + '.'
-      };
-    }
-    if (allowedUsers.indexOf(email) === -1) {
-      logEvent_('WARN', 'SESSION_REVOKED', 'User no longer in ALLOWED_USERS', { userEmail: email, props: props });
-      return {
-        authenticated: false,
-        email: email,
-        reason: 'Access for ' + email + ' is no longer active. Please connect with the ' + ADMIN_TEAM_NAME + '.'
-      };
-    }
-    return { authenticated: true, email: email, reason: '' };
-  } catch (err) {
-    logEvent_('ERROR', 'CHECK_SESSION_FAILED', err && err.message ? err.message : String(err));
-    return { authenticated: false, email: '', reason: 'Unable to verify session right now. Please sign in again.' };
-  }
-}
-
-/**
- * Step 1 of Email OTP login: checks ALLOWED_USERS, rate-limits resend,
- * stores a 6-digit OTP in CacheService for 10 minutes, and emails the code.
- * @param {string} rawEmail User-entered email address.
- * @returns {{sent: boolean, email: string, expiresInMinutes: number}}
- */
-function requestLoginOtp(rawEmail) {
-  try {
-    const email = normalizeEmail_(rawEmail);
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw validationError_('Please enter a valid email address.');
-    }
-
-    const props = readScriptProperties_();
-    if (!isEmailOtpEnabled_(props)) {
-      throw validationError_('Email OTP is turned off. Please use simple email sign in.');
-    }
-    const allowedUsers = getAllowedUsers_(props);
-
-    if (allowedUsers.length === 0) {
-      logEvent_('WARN', 'OTP_DENIED_EMPTY_LIST', 'ALLOWED_USERS not configured', { userEmail: email, props: props });
-      throw authError_(
-        'Access is not configured yet (ALLOWED_USERS is empty). Please connect with the ' + ADMIN_TEAM_NAME + '.',
-        email
-      );
-    }
-
-    if (allowedUsers.indexOf(email) === -1) {
-      logEvent_('WARN', 'OTP_DENIED_NOT_LISTED', 'Unlisted email requested OTP', { userEmail: email, props: props });
-      throw authError_(
-        'You do not have access with ' + email + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
-        email
-      );
-    }
-
-    const cache = CacheService.getScriptCache();
-    const rlKey = emailCacheKey_('otp_rl_', email);
-    if (cache.get(rlKey)) {
-      throw validationError_('A verification code was just sent. Please wait 60 seconds before requesting another.');
-    }
-
-    const code = generateOtpCode_();
-    const otpKey = emailCacheKey_('otp_', email);
-    const record = JSON.stringify({ code: code, attempts: 0, createdAt: Date.now() });
-
-    const htmlBody =
-      '<div style="font-family:Arial,Helvetica,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #cbd5e1;border-radius:12px;color:#0f172a;">' +
-        '<h2 style="margin:0 0 8px;color:#312e81;">Donation &amp; Balance Tracker</h2>' +
-        '<p style="margin:0 0 16px;font-size:15px;color:#334155;">Use this one-time verification code to sign in:</p>' +
-        '<div style="font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;background:#eef2ff;color:#312e81;padding:16px;border-radius:10px;border:1.5px solid #a5b4fc;margin:0 0 16px;">' +
-          code +
-        '</div>' +
-        '<p style="margin:0 0 8px;font-size:13px;color:#475569;">This code expires in <strong>10 minutes</strong> and can only be used once.</p>' +
-        '<p style="margin:0;font-size:12px;color:#64748b;">If you did not request this code, you can safely ignore this email. &bull; ' + escapeXml_(ADMIN_TEAM_NAME) + '</p>' +
-      '</div>';
-
-    MailApp.sendEmail({
-      to: email,
-      subject: 'Your Verification Code: ' + code + ' — Donation & Balance Tracker',
-      body: 'Your one-time verification code is ' + code + '. It expires in 10 minutes. — ' + ADMIN_TEAM_NAME,
-      htmlBody: htmlBody,
-      name: ADMIN_TEAM_NAME
-    });
-
-    cache.put(otpKey, record, OTP_TTL_SECONDS);
-    cache.put(rlKey, '1', OTP_RESEND_COOLDOWN_SECONDS);
-    logEvent_('INFO', 'OTP_SENT', 'Sent 6-digit login code', { userEmail: email, props: props });
-
-    return { sent: true, email: email, expiresInMinutes: 10 };
-  } catch (err) {
-    handleServerError_('REQUEST_OTP', err, 'Unable to send verification code right now.');
-  }
-}
-
-/**
- * Step 2 of Email OTP login: verifies the 6-digit code, enforces attempt limits,
- * re-checks ALLOWED_USERS, and returns a signed 30-day session token.
- * @param {string} rawEmail User email address.
- * @param {string} rawCode User-entered 6-digit OTP code.
- * @returns {{token: string, email: string, expiresAt: number}}
- */
-function verifyLoginOtp(rawEmail, rawCode) {
-  try {
-    const email = normalizeEmail_(rawEmail);
-    const code = String(rawCode || '').replace(/\D/g, '').trim();
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw validationError_('Please enter a valid email address.');
-    }
-    if (code.length !== 6) {
-      throw validationError_('Please enter the 6-digit verification code from your email.');
-    }
-
-    const props = readScriptProperties_();
-    if (!isEmailOtpEnabled_(props)) {
-      throw validationError_('Email OTP is turned off. Please use simple email sign in.');
-    }
-    const allowedUsers = getAllowedUsers_(props);
-    if (allowedUsers.indexOf(email) === -1) {
-      throw authError_(
-        'You do not have access with ' + email + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
-        email
-      );
-    }
-
-    const cache = CacheService.getScriptCache();
-    const otpKey = emailCacheKey_('otp_', email);
-    const rawRecord = cache.get(otpKey);
-    if (!rawRecord) {
-      throw validationError_('This verification code has expired or was not requested. Please tap Resend Code.');
-    }
-
-    const record = JSON.parse(rawRecord);
-    const attempts = Number(record.attempts || 0) + 1;
-
-    if (!constantTimeEquals_(code, String(record.code || ''))) {
-      if (attempts >= OTP_MAX_ATTEMPTS) {
-        cache.remove(otpKey);
-        logEvent_('WARN', 'OTP_LOCKED', 'Max attempts reached; code invalidated', { userEmail: email, props: props });
-        throw validationError_('Too many incorrect attempts. For your security, this code has been cleared. Please request a new code.');
-      }
-      record.attempts = attempts;
-      cache.put(otpKey, JSON.stringify(record), OTP_TTL_SECONDS);
-      const remaining = OTP_MAX_ATTEMPTS - attempts;
-      logEvent_('WARN', 'OTP_WRONG_CODE', 'Invalid attempt ' + attempts + '/' + OTP_MAX_ATTEMPTS, { userEmail: email, props: props });
-      throw validationError_('Incorrect code. Please try again (' + remaining + ' attempt' + (remaining === 1 ? '' : 's') + ' left).');
-    }
-
-    // Single-use OTP: invalidate immediately upon success
-    cache.remove(otpKey);
-    const session = issueSessionToken_(email, props);
-    logEvent_('INFO', 'OTP_LOGIN_SUCCESS', 'Issued 30-day session token', { userEmail: email, props: props });
-    return session;
-  } catch (err) {
-    handleServerError_('VERIFY_OTP', err, 'Unable to verify code right now.');
-  }
-}
-
-/**
- * Verifies the caller's signed session token and live ALLOWED_USERS membership.
- * Never depends on Session.getActiveUser(), so multi-account Chrome/Firefox works 100%.
- * @param {string} authToken Signed session token from client.
- * @param {Object<string, string>=} preloadedProps Optional Script Properties map.
- * @returns {{email: string, props: Object<string, string>}}
- * @private
- */
-function requireAuthorizedUser_(authToken, preloadedProps) {
-  const props = preloadedProps || readScriptProperties_();
-  const allowedUsers = getAllowedUsers_(props);
-  const email = verifySessionToken_(authToken, props);
-
-  if (!email) {
-    throw authError_('Your session has expired or you are not signed in. Please verify your email to continue.', '');
-  }
-  if (allowedUsers.length === 0) {
-    throw authError_('Authorized users list (ALLOWED_USERS) is not configured. Please connect with the ' + ADMIN_TEAM_NAME + '.', email);
-  }
-  if (allowedUsers.indexOf(email) === -1) {
-    throw authError_('You do not have access with ' + email + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.', email);
-  }
-  return { email: email, props: props };
-}
-
-/**
- * Safely retrieves the deployed Web App URL so "Switch Google Account" returns
- * the user directly back to this app instead of dumping them on myaccount.google.com.
- * @returns {string}
- * @private
- */
-function safeGetWebAppUrl_() {
-  try {
-    return (typeof ScriptApp !== 'undefined' && ScriptApp.getService)
-      ? String(ScriptApp.getService().getUrl() || '').trim()
-      : '';
-  } catch (ignore) {
-    return '';
-  }
-}
-
-/**
- * Builds a clean, accessible, senior-friendly Access Denied HTML page showing
- * who attempted access, exact denial status, reason, and helpful next step.
- * Never reveals other users' emails.
- * @param {string} rawMessage Denial explanation.
- * @param {string=} userEmail Signed-in email if available.
- * @param {Object=} diagnostics Optional non-sensitive diagnostic object.
- * @returns {string} HTML string.
- * @private
- */
-function buildAccessDeniedHtml_(rawMessage, userEmail, diagnostics) {
-  const cleanMsg = String(rawMessage || '').replace(ACCESS_DENIED_PREFIX, '').trim() ||
-    ('You do not have access. Please connect with the ' + ADMIN_TEAM_NAME + '.');
-  const diag = diagnostics || {};
-  const detectedAccount = userEmail
-    ? escapeXml_(userEmail)
-    : 'Not provided by Google (empty email)';
-  const reasonText = diag.reason
-    ? escapeXml_(diag.reason)
-    : escapeXml_(cleanMsg);
-  const hintText = diag.hint
-    ? escapeXml_(diag.hint)
-    : escapeXml_('Try opening this link in an Incognito window with only your authorized Google account, or contact the ' + ADMIN_TEAM_NAME + '.');
-  const allowlistStatus = (typeof diag.allowedCount === 'number')
-    ? (diag.allowedCount > 0 ? ('Configured (' + diag.allowedCount + (diag.allowedCount === 1 ? ' user)' : ' users)')) : 'Not configured (0 users)')
-    : 'Checked on server';
-  const appUrl = safeGetWebAppUrl_();
-  const switchBtnHtml = appUrl
-    ? '<a class="btn btn-primary" href="' + escapeXml_('https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(appUrl)) + '" target="_top" rel="noopener noreferrer">Switch Google Account</a>'
-    : '';
-
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>Access Denied — Donation &amp; Balance Tracker</title>' +
-    '<style>' +
-      'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;' +
-      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#090e1a;color:#f8fafc;box-sizing:border-box;}' +
-      '*{box-sizing:border-box;}' +
-      '.card{max-width:520px;width:100%;background:#111827;border:1.5px solid #475569;border-radius:18px;padding:26px 22px;text-align:center;' +
-      'box-shadow:0 12px 32px rgba(0,0,0,0.45);}' +
-      '.icon{width:54px;height:54px;margin:0 auto 12px;border-radius:14px;background:rgba(239,68,68,0.18);border:1.5px solid #f87171;' +
-      'color:#fca5a5;display:grid;place-items:center;}' +
-      '.status-chip{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(239,68,68,0.2);border:1px solid #f87171;' +
-      'color:#fca5a5;font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:8px;}' +
-      'h1{font-size:21px;margin:0 0 8px;line-height:1.25;}' +
-      '.msg{font-size:15px;line-height:1.5;color:#e2e8f0;margin:0 0 14px;}' +
-      '.diag{text-align:left;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:13px;line-height:1.45;}' +
-      '.diag-row{padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16);word-break:break-word;}' +
-      '.diag-row:last-child{border-bottom:none;padding-bottom:0;}' +
-      '.diag-k{color:#94a3b8;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:1px;}' +
-      '.diag-v{color:#f8fafc;font-weight:600;}' +
-      '.diag-v.warn{color:#fcd34d;}' +
-      '.hint{font-size:13px;line-height:1.45;color:#cbd5e1;background:rgba(99,102,241,0.12);border:1px solid rgba(129,140,248,0.35);' +
-      'border-radius:10px;padding:10px 12px;margin:0 0 16px;text-align:left;}' +
-      '.actions{display:flex;flex-direction:column;gap:10px;}' +
-      'a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border-radius:10px;' +
-      'font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;border:none;font-family:inherit;}' +
-      '.btn-primary{background:linear-gradient(135deg,#3730a3,#4338ca);color:#ffffff;}' +
-      '.btn-ghost{background:#1e293b;color:#f8fafc;border:1.5px solid #475569;}' +
-      '.foot{margin-top:14px;font-size:12px;color:#94a3b8;}' +
-    '</style></head><body>' +
-    '<main class="card" role="alert">' +
-      '<div class="icon" aria-hidden="true">' +
-        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-          '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
-        '</svg>' +
-      '</div>' +
-      '<span class="status-chip">No Access</span>' +
-      '<h1>Access Denied</h1>' +
-      '<p class="msg">' + escapeXml_(cleanMsg) + '</p>' +
-      '<div class="diag">' +
-        '<div class="diag-row"><span class="diag-k">User Account Detected</span><span class="diag-v' + (userEmail ? '' : ' warn') + '">' + detectedAccount + '</span></div>' +
-        '<div class="diag-row"><span class="diag-k">Access Status</span><span class="diag-v" style="color:#fca5a5;">Denied (No Access)</span></div>' +
-        '<div class="diag-row"><span class="diag-k">Why It Failed</span><span class="diag-v">' + reasonText + '</span></div>' +
-        '<div class="diag-row"><span class="diag-k">Allowlist Status</span><span class="diag-v">' + escapeXml_(allowlistStatus) + '</span></div>' +
-      '</div>' +
-      '<div class="hint"><strong>What to try:</strong> ' + hintText + '</div>' +
-      '<div class="actions">' +
-        switchBtnHtml +
-        '<button type="button" class="btn ' + (appUrl ? 'btn-ghost' : 'btn-primary') + '" onclick="window.location.reload()">Try Again</button>' +
-      '</div>' +
-      '<p class="foot">' + escapeXml_(ADMIN_TEAM_NAME) + ' &bull; Donation &amp; Balance Tracker</p>' +
-    '</main></body></html>';
+  const email = safeGetActiveEmail_();
+  logEvent_('INFO', 'AUTHORIZE_APP', 'OK | sheet=' + ss.getName(), { userEmail: email || '(not provided)', props: props });
 }
 
 /**
@@ -862,32 +198,14 @@ function sanitizeCellText_(text) {
  * Serves the responsive Donation & Balance Tracker web app after verifying email allowlist access.
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
-function authError_(message, email, diagnostics) {
-  const err = new Error(ACCESS_DENIED_PREFIX + message);
-  err.isAuthError = true;
-  err.userEmail = email || '';
-  err.diagnostics = diagnostics || null;
-  return err;
-}
-
-/**
- * Serves the responsive Donation & Balance Tracker web app.
- * Authentication is handled cleanly inside the app via Email OTP + signed 30-day tokens.
- * @returns {GoogleAppsScript.HTML.HtmlOutput}
- */
 function doGet() {
   try {
-    logEvent_('INFO', 'DO_GET', 'Serving web app shell (OTP login gate)');
+    const email = safeGetActiveEmail_();
+    logEvent_('INFO', 'DO_GET', 'Serving Donation & Balance Tracker web app', { userEmail: email || '(not provided)' });
     return HtmlService.createHtmlOutputFromFile('Index')
       .setTitle('Donation & Balance Tracker')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
-    if (err && err.isAuthError) {
-      logEvent_('WARN', 'DO_GET_AUTH_DENIED', err.message, { userEmail: err.userEmail || '' });
-      return HtmlService.createHtmlOutput(buildAccessDeniedHtml_(err.message, err.userEmail, err.diagnostics))
-        .setTitle('Access Denied — Donation & Balance Tracker')
-        .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-    }
     const ref = makeErrorRef_();
     logEvent_('ERROR', 'DO_GET_FAILED', err && err.stack ? err.stack : String(err || ''), { ref: ref });
     return HtmlService.createHtmlOutput(
@@ -979,18 +297,20 @@ function buildAppData_(ss, cfg) {
  * Fetches all donation entries and computed views/analytics for an authorized user.
  * @returns {Object} Structured entries, summary KPIs, monthly breakdown, donor-type breakdown, and currentUser.
  */
-function getAppData(authToken) {
-  let auth = null;
+function getAppData() {
+  let props = null;
+  let userEmail = '';
   try {
-    auth = requireAuthorizedUser_(authToken);
-    const cfg = getConfig_(auth.props);
+    props = readScriptProperties_();
+    userEmail = safeGetActiveEmail_();
+    const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const payload = buildAppData_(ss, cfg);
-    payload.currentUser = auth.email;
-    logEvent_('INFO', 'GET_APP_DATA', 'Loaded ' + payload.summary.totalCount + ' entries', { userEmail: auth.email, props: auth.props });
+    payload.currentUser = userEmail;
+    logEvent_('INFO', 'GET_APP_DATA', 'Loaded ' + payload.summary.totalCount + ' entries', { userEmail: userEmail || '(not provided)', props: props });
     return payload;
   } catch (err) {
-    handleServerError_('GET_APP_DATA', err, 'Failed to load tracker data.', auth ? auth.email : '', auth ? auth.props : null);
+    handleServerError_('GET_APP_DATA', err, 'Failed to load tracker data.', userEmail, props);
   }
 }
 
@@ -1001,10 +321,12 @@ function getAppData(authToken) {
  * @param {string=} dateFilter Optional 'ALL' or 'YYYY-MM-DD' for daily statements
  * @returns {{filename: string, base64: string}} Base64-encoded PDF file payload
  */
-function exportDonationViewPdf(monthKey, donorType, dateFilter, authToken) {
-  let auth = null;
+function exportDonationViewPdf(monthKey, donorType, dateFilter) {
+  let props = null;
+  let userEmail = '';
   try {
-    auth = requireAuthorizedUser_(authToken);
+    props = readScriptProperties_();
+    userEmail = safeGetActiveEmail_();
     const selectedMonth = String(monthKey || 'ALL').trim();
     const selectedType = String(donorType || 'ALL').trim();
     const selectedDate = String(dateFilter || '').trim();
@@ -1014,7 +336,7 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter, authToken) {
       throw validationError_('Please select a valid date (YYYY-MM-DD) for PDF export.');
     }
 
-    const cfg = getConfig_(auth.props);
+    const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const result = readDonationEntries_(ss, cfg);
 
@@ -1210,13 +532,13 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter, authToken) {
     const pdfBlob = Utilities.newBlob(html, 'text/html', 'summary.html').getAs('application/pdf');
     pdfBlob.setName(filename);
 
-    logEvent_('INFO', 'EXPORT_PDF', 'Generated ' + filename + ' (' + filtered.length + ' rows)', { userEmail: auth.email, props: auth.props });
+    logEvent_('INFO', 'EXPORT_PDF', 'Generated ' + filename + ' (' + filtered.length + ' rows)', { userEmail: userEmail || '(not provided)', props: props });
     return {
       filename: filename,
       base64: Utilities.base64Encode(pdfBlob.getBytes())
     };
   } catch (err) {
-    handleServerError_('EXPORT_PDF', err, 'Failed to generate PDF.', auth ? auth.email : '', auth ? auth.props : null);
+    handleServerError_('EXPORT_PDF', err, 'Failed to generate PDF.', userEmail, props);
   }
 }
 
@@ -1225,24 +547,26 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter, authToken) {
  * @param {Object} payload Donation fields from the web app form.
  * @returns {Object} Updated app data payload.
  */
-function addDonation(payload, authToken) {
+function addDonation(payload) {
   let lock = null;
-  let auth = null;
+  let props = null;
+  let userEmail = '';
   try {
-    auth = requireAuthorizedUser_(authToken);
-    const cfg = getConfig_(auth.props);
+    props = readScriptProperties_();
+    userEmail = safeGetActiveEmail_();
+    const cfg = getConfig_(props);
     const clean = validatePayload_(payload, cfg.donorTypes);
     lock = acquireScriptLock_();
 
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     appendDonationRow_(ss, clean, cfg);
     SpreadsheetApp.flush();
-    logEvent_('INFO', 'ADD_DONATION', 'Added total=' + (clean.cash + clean.bank) + ' type=' + clean.donorType, { userEmail: auth.email, props: auth.props });
+    logEvent_('INFO', 'ADD_DONATION', 'Added total=' + (clean.cash + clean.bank) + ' type=' + clean.donorType, { userEmail: userEmail || '(not provided)', props: props });
     const data = buildAppData_(ss, cfg);
-    data.currentUser = auth.email;
+    data.currentUser = userEmail;
     return data;
   } catch (err) {
-    handleServerError_('ADD_DONATION', err, 'Failed to add donation.', auth ? auth.email : '', auth ? auth.props : null);
+    handleServerError_('ADD_DONATION', err, 'Failed to add donation.', userEmail, props);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();
@@ -1255,12 +579,14 @@ function addDonation(payload, authToken) {
  * @param {Object} payload Donation fields including rowNumber and optional slNo verification.
  * @returns {Object} Updated app data payload.
  */
-function updateDonation(payload, authToken) {
+function updateDonation(payload) {
   let lock = null;
-  let auth = null;
+  let props = null;
+  let userEmail = '';
   try {
-    auth = requireAuthorizedUser_(authToken);
-    const cfg = getConfig_(auth.props);
+    props = readScriptProperties_();
+    userEmail = safeGetActiveEmail_();
+    const cfg = getConfig_(props);
     const rowNumber = Number(payload && payload.rowNumber);
     if (!Number.isInteger(rowNumber) || rowNumber < cfg.dataStartRow) {
       throw validationError_('Invalid row number for update.');
@@ -1300,12 +626,12 @@ function updateDonation(payload, authToken) {
     sheet.getRange(rowNumber, 3, 1, 7).setValues([rowValues]);
     sheet.getRange(rowNumber, 3).setNumberFormat('yyyy-mm-dd');
     SpreadsheetApp.flush();
-    logEvent_('INFO', 'UPDATE_DONATION', 'Updated row=' + rowNumber + ' total=' + (clean.cash + clean.bank), { userEmail: auth.email, props: auth.props });
+    logEvent_('INFO', 'UPDATE_DONATION', 'Updated row=' + rowNumber + ' total=' + (clean.cash + clean.bank), { userEmail: userEmail || '(not provided)', props: props });
     const data = buildAppData_(ss, cfg);
-    data.currentUser = auth.email;
+    data.currentUser = userEmail;
     return data;
   } catch (err) {
-    handleServerError_('UPDATE_DONATION', err, 'Failed to update donation.', auth ? auth.email : '', auth ? auth.props : null);
+    handleServerError_('UPDATE_DONATION', err, 'Failed to update donation.', userEmail, props);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();
@@ -1319,12 +645,14 @@ function updateDonation(payload, authToken) {
  * @param {number=} expectedSlNo Optional Sl No to guard against stale-row deletes.
  * @returns {Object} Updated app data payload.
  */
-function deleteDonation(rowNumber, expectedSlNo, authToken) {
+function deleteDonation(rowNumber, expectedSlNo) {
   let lock = null;
-  let auth = null;
+  let props = null;
+  let userEmail = '';
   try {
-    auth = requireAuthorizedUser_(authToken);
-    const cfg = getConfig_(auth.props);
+    props = readScriptProperties_();
+    userEmail = safeGetActiveEmail_();
+    const cfg = getConfig_(props);
     const targetRow = Number(rowNumber);
     if (!Number.isInteger(targetRow) || targetRow < cfg.dataStartRow) {
       throw validationError_('Invalid row number for deletion.');
@@ -1352,12 +680,12 @@ function deleteDonation(rowNumber, expectedSlNo, authToken) {
     sheet.deleteRow(targetRow);
     renumberSlNo_(sheet, cfg.dataStartRow);
     SpreadsheetApp.flush();
-    logEvent_('INFO', 'DELETE_DONATION', 'Deleted row=' + targetRow + ' slNo=' + (expectedSlNo || ''), { userEmail: auth.email, props: auth.props });
+    logEvent_('INFO', 'DELETE_DONATION', 'Deleted row=' + targetRow + ' slNo=' + (expectedSlNo || ''), { userEmail: userEmail || '(not provided)', props: props });
     const data = buildAppData_(ss, cfg);
-    data.currentUser = auth.email;
+    data.currentUser = userEmail;
     return data;
   } catch (err) {
-    handleServerError_('DELETE_DONATION', err, 'Failed to delete donation.', auth ? auth.email : '', auth ? auth.props : null);
+    handleServerError_('DELETE_DONATION', err, 'Failed to delete donation.', userEmail, props);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();
