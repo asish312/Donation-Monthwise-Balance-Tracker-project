@@ -34,6 +34,20 @@ function runAllTests() {
 }
 
 /**
+ * Issues a valid signed session token for the first email in ALLOWED_USERS
+ * so Apps Script Editor integration tests exercise full auth enforcement.
+ * @private
+ */
+function getTestAuthToken_() {
+  const props = readScriptProperties_();
+  const allowed = getAllowedUsers_(props);
+  if (allowed.length === 0) {
+    throw new Error('Set ALLOWED_USERS in Script Properties before running live integration tests.');
+  }
+  return issueSessionToken_(allowed[0], props).token;
+}
+
+/**
  * Runs a live end-to-end CRUD integration test (Create -> Validate -> Update -> Validate -> Delete -> Validate)
  * against the configured Google Sheet.
  * Select "testLiveCrudLifecycle" in the Apps Script editor and click Run.
@@ -44,6 +58,7 @@ function testLiveCrudLifecycle() {
   const testNameUpdate = `[TEST] Live CRUD Donor UPDATED ${runId}`;
   const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
+  const token = getTestAuthToken_();
   let createdRowNumber = null;
   let deleted = false;
 
@@ -56,7 +71,7 @@ function testLiveCrudLifecycle() {
     const sheet = ss.getSheetByName(cfg.sheetEntries);
     assertTrue_(Boolean(sheet), `Expected sheet "${cfg.sheetEntries}" to exist.`);
 
-    const initialData = getAppData();
+    const initialData = getAppData(token);
     const initialCount = initialData.summary.totalCount;
     const initialFunds = initialData.summary.totalFunds;
     const donorType = initialData.donorTypes[0];
@@ -74,7 +89,7 @@ function testLiveCrudLifecycle() {
       donorType: donorType
     };
 
-    const afterAdd = addDonation(createPayload);
+    const afterAdd = addDonation(createPayload, token);
     assertEquals_(afterAdd.summary.totalCount, initialCount + 1, 'Entry count should increment by 1 after add.');
     assertEquals_(afterAdd.summary.totalFunds, initialFunds + 500, 'Total funds should increase by 500 after add.');
 
@@ -107,7 +122,7 @@ function testLiveCrudLifecycle() {
       donorType: updatedDonorType
     };
 
-    const afterUpdate = updateDonation(updatePayload);
+    const afterUpdate = updateDonation(updatePayload, token);
     assertEquals_(afterUpdate.summary.totalCount, initialCount + 1, 'Entry count should stay the same after update.');
     assertEquals_(afterUpdate.summary.totalFunds, initialFunds + 600, 'Total funds should reflect +100 net change after update.');
 
@@ -124,7 +139,7 @@ function testLiveCrudLifecycle() {
     console.log(`PASS [Update & Validate]: Row ${createdRowNumber}`);
 
     // 4. DELETE live entry
-    const afterDelete = deleteDonation(createdRowNumber);
+    const afterDelete = deleteDonation(createdRowNumber, undefined, token);
     deleted = true;
 
     assertEquals_(afterDelete.summary.totalCount, initialCount, 'Entry count should return to baseline after delete.');
@@ -145,7 +160,7 @@ function testLiveCrudLifecycle() {
     if (createdRowNumber !== null && !deleted) {
       try {
         console.warn(`Cleanup: Deleting leftover test row ${createdRowNumber}...`);
-        deleteDonation(createdRowNumber);
+        deleteDonation(createdRowNumber, undefined, token);
         console.log('Cleanup completed.');
       } catch (cleanupErr) {
         console.error('Cleanup failed: ' + (cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr));
@@ -161,23 +176,24 @@ function testLiveCrudLifecycle() {
 function testValidationErrors() {
   console.log('=== Starting testValidationErrors ===');
   const cfg = getConfig_();
+  const token = getTestAuthToken_();
   const validType = cfg.donorTypes[0];
   const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   assertThrows_(function () {
-    addDonation({ date: 'invalid-date', donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+    addDonation({ date: 'invalid-date', donorName: 'Test', cash: 100, bank: 0, donorType: validType }, token);
   }, 'Invalid date should throw');
 
   assertThrows_(function () {
-    addDonation({ date: todayIso, donorName: '   ', cash: 100, bank: 0, donorType: validType });
+    addDonation({ date: todayIso, donorName: '   ', cash: 100, bank: 0, donorType: validType }, token);
   }, 'Blank donorName should throw');
 
   assertThrows_(function () {
-    addDonation({ date: todayIso, donorName: 'Test', cash: 0, bank: 0, donorType: validType });
+    addDonation({ date: todayIso, donorName: 'Test', cash: 0, bank: 0, donorType: validType }, token);
   }, 'Zero total amount should throw');
 
   assertThrows_(function () {
-    updateDonation({ rowNumber: 1, date: todayIso, donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+    updateDonation({ rowNumber: 1, date: todayIso, donorName: 'Test', cash: 100, bank: 0, donorType: validType }, token);
   }, 'Header row update should throw');
 
   console.log('=== ALL VALIDATION ERROR TESTS PASSED ===');
@@ -193,6 +209,7 @@ function testStaleSlNoRejection() {
   const testName = `[TEST] Stale SlNo Guard ${runId}`;
   const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
+  const token = getTestAuthToken_();
   let createdRowNumber = null;
   let createdSlNo = null;
   let deleted = false;
@@ -210,7 +227,7 @@ function testStaleSlNoRejection() {
       bank: 0,
       remarks: 'Stale slNo test row',
       donorType: donorType
-    });
+    }, token);
 
     const createdEntry = afterAdd.entries.find(function (e) {
       return e.donorName === testName;
@@ -231,16 +248,16 @@ function testStaleSlNoRejection() {
         bank: 0,
         remarks: 'Should be rejected',
         donorType: donorType
-      });
+      }, token);
     }, 'updateDonation() should reject a mismatched slNo.');
     console.log(`PASS [Stale Update Rejected]: Row ${createdRowNumber}, expected ${createdSlNo}, passed ${mismatchedSlNo}`);
 
     assertThrows_(function () {
-      deleteDonation(createdRowNumber, mismatchedSlNo);
+      deleteDonation(createdRowNumber, mismatchedSlNo, token);
     }, 'deleteDonation() should reject a mismatched slNo.');
     console.log(`PASS [Stale Delete Rejected]: Row ${createdRowNumber}, expected ${createdSlNo}, passed ${mismatchedSlNo}`);
 
-    const currentData = getAppData();
+    const currentData = getAppData(token);
     const untouched = currentData.entries.find(function (e) {
       return e.rowNumber === createdRowNumber;
     });
@@ -248,7 +265,7 @@ function testStaleSlNoRejection() {
     assertEquals_(untouched.donorName, testName, 'Donor name should be unchanged after rejected update.');
     assertEquals_(untouched.cash, 100, 'Cash amount should be unchanged after rejected update.');
 
-    deleteDonation(createdRowNumber, createdSlNo);
+    deleteDonation(createdRowNumber, createdSlNo, token);
     deleted = true;
     console.log('=== ALL STALE SLNO REJECTION TESTS PASSED ===');
   } catch (err) {
@@ -257,7 +274,7 @@ function testStaleSlNoRejection() {
   } finally {
     if (createdRowNumber !== null && !deleted) {
       try {
-        deleteDonation(createdRowNumber);
+        deleteDonation(createdRowNumber, undefined, token);
       } catch (cleanupErr) {
         console.error('Cleanup failed: ' + (cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr));
       }
@@ -272,12 +289,13 @@ function testStaleSlNoRejection() {
 function testPdfExport() {
   const runId = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
   const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const token = getTestAuthToken_();
   let tempRowNumber = null;
 
   console.log(`=== Starting testPdfExport (${runId}) ===`);
 
   try {
-    let data = getAppData();
+    let data = getAppData(token);
     if (data.summary.totalCount === 0) {
       const tempName = `[TEST] Export Sample ${runId}`;
       data = addDonation({
@@ -287,7 +305,7 @@ function testPdfExport() {
         bank: 0,
         remarks: 'Temporary row for export test',
         donorType: data.donorTypes[0]
-      });
+      }, token);
       const created = data.entries.find(function (e) { return e.donorName === tempName; });
       if (created) {
         tempRowNumber = created.rowNumber;
@@ -297,7 +315,7 @@ function testPdfExport() {
     const targetMonth = data.monthly.length > 0 ? data.monthly[0].monthKey : 'ALL';
 
     // 1. Verify PDF export
-    const pdfRes = exportDonationViewPdf(targetMonth, 'ALL');
+    const pdfRes = exportDonationViewPdf(targetMonth, 'ALL', '', token);
     assertTrue_(Boolean(pdfRes && pdfRes.filename && pdfRes.base64), 'PDF export must return filename and base64.');
     assertTrue_(/\.pdf$/.test(pdfRes.filename), `Expected .pdf filename, got: ${pdfRes.filename}`);
 
@@ -310,19 +328,19 @@ function testPdfExport() {
     assertEquals_(pdfBytes[3], 70, 'PDF file must contain F in %PDF header.');
     console.log(`PASS [PDF Export]: ${pdfRes.filename} (${pdfBytes.length} bytes).`);
 
-    // 2. Verify daily-filter PDF export (3-arg backwards-compatible overload)
+    // 2. Verify daily-filter PDF export
     const sampleDate = (data.entries && data.entries.length > 0 && data.entries[0].date) ? data.entries[0].date : todayIso;
-    const dailyPdfRes = exportDonationViewPdf(targetMonth, 'ALL', sampleDate);
+    const dailyPdfRes = exportDonationViewPdf(targetMonth, 'ALL', sampleDate, token);
     assertTrue_(Boolean(dailyPdfRes && dailyPdfRes.filename && dailyPdfRes.base64), 'Daily PDF export must return filename and base64.');
     assertTrue_(dailyPdfRes.filename.indexOf(sampleDate) !== -1, `Expected daily PDF filename to contain ${sampleDate}, got: ${dailyPdfRes.filename}`);
     console.log(`PASS [Daily PDF Export]: ${dailyPdfRes.filename}.`);
 
     // 3. Verify empty-filter and invalid-date PDF exports throw validation errors
     assertThrows_(function () {
-      exportDonationViewPdf('1900-01', 'ALL');
+      exportDonationViewPdf('1900-01', 'ALL', '', token);
     }, 'Empty-filter PDF export should throw a validation error.');
     assertThrows_(function () {
-      exportDonationViewPdf(targetMonth, 'ALL', '2026-02-31');
+      exportDonationViewPdf(targetMonth, 'ALL', '2026-02-31', token);
     }, 'Invalid calendar date PDF export should throw a validation error.');
     console.log('PASS [PDF Empty/Invalid Filter Validation]: Rejected cleanly.');
 
@@ -333,7 +351,7 @@ function testPdfExport() {
   } finally {
     if (tempRowNumber !== null) {
       try {
-        deleteDonation(tempRowNumber);
+        deleteDonation(tempRowNumber, undefined, token);
       } catch (cleanupErr) {
         console.error('Cleanup temp export row failed: ' + (cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr));
       }
@@ -385,6 +403,7 @@ function assertThrows_(fn, message) {
 function testSecurityAndEdgeCases() {
   console.log('=== Starting testSecurityAndEdgeCases ===');
   const cfg = getConfig_();
+  const token = getTestAuthToken_();
   const validType = cfg.donorTypes[0];
   const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
@@ -398,28 +417,28 @@ function testSecurityAndEdgeCases() {
 
   // 2. Invalid calendar dates (e.g., Feb 31, Month 13)
   assertThrows_(function () {
-    addDonation({ date: '2026-02-31', donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+    addDonation({ date: '2026-02-31', donorName: 'Test', cash: 100, bank: 0, donorType: validType }, token);
   }, 'Impossible calendar date 2026-02-31 should throw.');
 
   assertThrows_(function () {
-    addDonation({ date: '2026-13-01', donorName: 'Test', cash: 100, bank: 0, donorType: validType });
+    addDonation({ date: '2026-13-01', donorName: 'Test', cash: 100, bank: 0, donorType: validType }, token);
   }, 'Invalid month 2026-13-01 should throw.');
   console.log('PASS [Calendar Date Validation]');
 
   // 3. Negative amount rejection
   assertThrows_(function () {
-    addDonation({ date: todayIso, donorName: 'Test', cash: -50, bank: 100, donorType: validType });
+    addDonation({ date: todayIso, donorName: 'Test', cash: -50, bank: 100, donorType: validType }, token);
   }, 'Negative cash amount should throw.');
 
   assertThrows_(function () {
-    addDonation({ date: todayIso, donorName: 'Test', cash: 100, bank: -10, donorType: validType });
+    addDonation({ date: todayIso, donorName: 'Test', cash: 100, bank: -10, donorType: validType }, token);
   }, 'Negative bank amount should throw.');
   console.log('PASS [Negative Amount Rejection]');
 
   // 4. Oversized input rejection
   const longName = new Array(205).join('A');
   assertThrows_(function () {
-    addDonation({ date: todayIso, donorName: longName, cash: 100, bank: 0, donorType: validType });
+    addDonation({ date: todayIso, donorName: longName, cash: 100, bank: 0, donorType: validType }, token);
   }, 'Donor name exceeding max length should throw.');
   console.log('PASS [Input Length Bounds]');
 
@@ -441,19 +460,27 @@ function testAccessControl() {
   const empty = getAllowedUsers_({ ALLOWED_USERS: '   ' });
   assertEquals_(empty.length, 0, 'Blank ALLOWED_USERS must parse to empty array.');
 
-  const deniedHtml = buildAccessDeniedHtml_('[ACCESS_DENIED] Access is not available for <script>x</script>@gmail.com. Please connect with the Jai Jagannath Admin Team.', '<script>x</script>@gmail.com');
-  assertTrue_(deniedHtml.indexOf('Jai Jagannath Admin Team') !== -1, 'Access denied page must mention Jai Jagannath Admin Team.');
-  assertTrue_(deniedHtml.indexOf('<script>x</script>') === -1, 'Access denied page must escape HTML in user email.');
-  assertTrue_(deniedHtml.indexOf('ACCESS_DENIED') === -1, 'Internal prefix must be stripped from user-facing HTML.');
+  const mockProps = {
+    AUTH_SECRET: 'test-secret-key-with-more-than-24-chars',
+    ALLOWED_USERS: 'test@gmail.com, test2@gmail.com'
+  };
+  const issued = issueSessionToken_('TEST@gmail.com', mockProps);
+  assertEquals_(verifySessionToken_(issued.token, mockProps), 'test@gmail.com', 'Signed token must verify.');
+  assertEquals_(verifySessionToken_(issued.token + 'x', mockProps), '', 'Tampered token must be rejected.');
 
-  const activeUser = safeGetUserEmail_(Session.getActiveUser());
-  if (activeUser) {
-    const auth = requireAuthorizedUser_({ ALLOWED_USERS: activeUser + ', other@gmail.com' });
-    assertEquals_(auth.email, activeUser, 'Listed active user should be authorized.');
-    assertThrows_(function () {
-      requireAuthorizedUser_({ ALLOWED_USERS: 'not-the-caller@example.com' });
-    }, 'Unlisted user must be rejected when ALLOWED_USERS is configured.');
-  }
+  const auth = requireAuthorizedUser_(issued.token, mockProps);
+  assertEquals_(auth.email, 'test@gmail.com', 'Valid listed token must pass requireAuthorizedUser_.');
+
+  assertThrows_(function () {
+    requireAuthorizedUser_(issued.token, { AUTH_SECRET: mockProps.AUTH_SECRET, ALLOWED_USERS: 'other@gmail.com' });
+  }, 'Revoked user removed from ALLOWED_USERS must be rejected immediately.');
+
+  assertThrows_(function () {
+    requireAuthorizedUser_('', mockProps);
+  }, 'Missing token must be rejected.');
+
+  assertEquals_(constantTimeEquals_('123456', '123456'), true, 'Identical codes must match.');
+  assertEquals_(constantTimeEquals_('123456', '654321'), false, 'Different codes must not match.');
 
   console.log('=== ALL ACCESS CONTROL TESTS PASSED ===');
 }

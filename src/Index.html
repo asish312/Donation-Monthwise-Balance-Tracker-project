@@ -300,6 +300,127 @@
       flex-shrink: 0;
       text-transform: uppercase;
     }
+    .user-logout-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 2px;
+      margin-left: 2px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 50%;
+    }
+    .user-logout-btn:hover { color: var(--danger); background: var(--danger-soft); }
+
+    /* Email OTP Login Gate */
+    .auth-gate-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg);
+      overflow-y: auto;
+    }
+    .auth-gate-overlay.open { display: flex; }
+    .auth-card {
+      max-width: 440px;
+      width: 100%;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow-hover);
+      text-align: center;
+    }
+    .auth-brand-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #3730a3, #5b21b6);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 14px;
+      box-shadow: 0 6px 18px rgba(55, 48, 163, 0.35);
+    }
+    .auth-card h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .auth-subtitle {
+      margin: 0 0 18px;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .auth-alert {
+      display: none;
+      text-align: left;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      margin-bottom: 14px;
+      border: 1.5px solid var(--danger-border);
+      background: var(--danger-soft);
+      color: var(--text);
+    }
+    .auth-alert.info {
+      border-color: var(--info-border);
+      background: var(--info-soft);
+      color: var(--info);
+    }
+    .auth-alert.visible { display: block; }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: left;
+    }
+    .auth-otp-input {
+      text-align: center;
+      font-size: 26px !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.35em;
+      padding: 12px !important;
+    }
+    .auth-secondary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .auth-link-btn {
+      border: none;
+      background: transparent;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 6px 4px;
+      min-height: 36px;
+    }
+    .auth-link-btn:disabled {
+      color: var(--muted);
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+    .auth-foot {
+      margin: 18px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
     .status-dot {
       width: 8px;
       height: 8px;
@@ -1884,6 +2005,11 @@
         <span id="userGreetingPill" class="user-greeting-pill" style="display:none;" aria-live="polite">
           <span class="user-avatar-dot" id="userAvatarInitial" aria-hidden="true">U</span>
           <span class="user-greeting-text" id="userGreetingText">Hello</span>
+          <button type="button" class="user-logout-btn" onclick="signOutUser()" title="Sign out" aria-label="Sign out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
         </span>
         <span id="syncStatusPill" class="status-pill syncing" role="status" aria-live="polite">
           <span class="status-dot"></span>
@@ -2456,6 +2582,42 @@
     </div>
   </div>
 
+  <!-- EMAIL OTP LOGIN GATE -->
+  <div id="authGateOverlay" class="auth-gate-overlay" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-card">
+      <div class="auth-brand-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+      </div>
+      <h2 id="authGateTitle">Sign In to Tracker</h2>
+      <p class="auth-subtitle" id="authGateSubtitle">Enter your authorized email address. We&rsquo;ll send a 6-digit verification code &mdash; no password needed.</p>
+      <div id="authAlert" class="auth-alert" role="alert"></div>
+
+      <form id="authEmailForm" class="auth-form" onsubmit="submitOtpEmail(event)">
+        <div class="field">
+          <label for="authEmailInput">Authorized Email Address</label>
+          <input id="authEmailInput" class="input" type="email" autocomplete="email" placeholder="e.g., name@gmail.com" required>
+        </div>
+        <button type="submit" id="authSendOtpBtn" class="btn btn-primary" style="width:100%;min-height:48px;">Send Verification Code</button>
+      </form>
+
+      <form id="authCodeForm" class="auth-form" style="display:none;" onsubmit="submitOtpCode(event)">
+        <div class="field">
+          <label for="authCodeInput">6-Digit Verification Code</label>
+          <input id="authCodeInput" class="input auth-otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required>
+        </div>
+        <button type="submit" id="authVerifyBtn" class="btn btn-primary" style="width:100%;min-height:48px;">Verify &amp; Open Tracker</button>
+        <div class="auth-secondary-row">
+          <button type="button" class="auth-link-btn" onclick="resetOtpToEmailStep()">&larr; Change Email</button>
+          <button type="button" id="authResendBtn" class="auth-link-btn" onclick="resendOtpCode()">Resend Code</button>
+        </div>
+      </form>
+
+      <p class="auth-foot">Stay signed in for 30 days on this device.<br>Need access? Please connect with the <strong>Jai Jagannath Admin Team</strong>.</p>
+    </div>
+  </div>
+
   <!-- DEDICATED PRINT OUTPUT -->
   <div id="printReportRoot" aria-hidden="true"></div>
 
@@ -2467,6 +2629,11 @@
     const PRIVACY_STORAGE_KEY = 'dbt_privacy';
     const PRINT_TITLE_STORAGE_KEY = 'dbt_print_title';
     const PRINT_SUBTITLE_STORAGE_KEY = 'dbt_print_subtitle';
+    const AUTH_TOKEN_STORAGE_KEY = 'dbt_auth_token';
+    let currentAuthToken = '';
+    let otpPendingEmail = '';
+    let otpResendTimer = null;
+    let otpCooldownLeft = 0;
     let appData = null;
     let isPrivacyHidden = false;
     let pendingAction = null;
@@ -2692,39 +2859,223 @@
       return raw;
     }
 
-    function renderAccessDeniedScreen(message) {
-      const cleanMsg = formatFriendlyError(message, 'Access is not available. Please connect with the ' + ADMIN_TEAM_NAME + '.');
-      const main = document.querySelector('main.container');
-      const desktopNav = document.querySelector('.desktop-nav');
-      const mobileNav = document.querySelector('.mobile-nav');
-      const fab = document.querySelector('.fab-add');
-      if (desktopNav) desktopNav.style.display = 'none';
-      if (mobileNav) mobileNav.style.display = 'none';
-      if (fab) fab.style.display = 'none';
-      streamText(document.getElementById('headerSubtitle'), 'Access restricted');
-      setSyncStatus('error', 'No access');
-      const returnUrl = (document.referrer && /^https:\/\/script\.google\.com\//.test(document.referrer))
-        ? document.referrer
-        : ((window.location && /^https?:\/\//.test(window.location.href)) ? window.location.href : '');
-      const switchBtnHtml = returnUrl
-        ? '<a class="btn btn-primary" href="' + escapeHtml('https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(returnUrl)) + '" target="_top" rel="noopener noreferrer">Switch Google Account</a>'
-        : '';
-      if (main) {
-        main.innerHTML =
-          '<section class="access-denied-card" role="alert">' +
-            '<div class="access-denied-icon" aria-hidden="true">' +
-              '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-                '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
-              '</svg>' +
-            '</div>' +
-            '<h2>Access Denied</h2>' +
-            '<p>' + escapeHtml(cleanMsg) + '</p>' +
-            '<div class="access-denied-actions">' +
-              switchBtnHtml +
-              '<button type="button" class="btn ' + (returnUrl ? 'btn-ghost' : 'btn-primary') + '" onclick="window.location.reload()">Try Again</button>' +
-            '</div>' +
-          '</section>';
+    function isPublicDemoMode() {
+      return typeof window.DONATION_DEMO_STORAGE !== 'undefined';
+    }
+
+    function loadStoredAuthToken() {
+      if (isPublicDemoMode()) return '';
+      try {
+        return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+      } catch (e) {
+        return '';
       }
+    }
+
+    function saveStoredAuthToken(token) {
+      currentAuthToken = token || '';
+      if (isPublicDemoMode()) return;
+      try {
+        if (currentAuthToken) {
+          localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, currentAuthToken);
+        } else {
+          localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+        }
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    function showAuthAlert(msg, isInfo) {
+      const el = document.getElementById('authAlert');
+      if (!el) return;
+      if (!msg) {
+        el.className = 'auth-alert';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'auth-alert visible' + (isInfo ? ' info' : '');
+      el.textContent = msg;
+    }
+
+    function openAuthGate(message, isInfo) {
+      const gate = document.getElementById('authGateOverlay');
+      if (!gate) return;
+      const gPill = document.getElementById('userGreetingPill');
+      if (gPill) gPill.style.display = 'none';
+      resetOtpToEmailStep();
+      showAuthAlert(message || '', Boolean(isInfo));
+      gate.classList.add('open');
+      const input = document.getElementById('authEmailInput');
+      if (input) setTimeout(function () { input.focus(); }, 60);
+    }
+
+    function closeAuthGate() {
+      const gate = document.getElementById('authGateOverlay');
+      if (gate) gate.classList.remove('open');
+      clearInterval(otpResendTimer);
+    }
+
+    function resetOtpToEmailStep() {
+      clearInterval(otpResendTimer);
+      otpCooldownLeft = 0;
+      const emailForm = document.getElementById('authEmailForm');
+      const codeForm = document.getElementById('authCodeForm');
+      const sub = document.getElementById('authGateSubtitle');
+      const resendBtn = document.getElementById('authResendBtn');
+      if (emailForm) emailForm.style.display = 'flex';
+      if (codeForm) codeForm.style.display = 'none';
+      if (sub) sub.textContent = "Enter your authorized email address. We'll send a 6-digit verification code — no password needed.";
+      if (resendBtn) {
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend Code';
+      }
+      showAuthAlert('');
+    }
+
+    function startOtpResendCooldown(seconds) {
+      clearInterval(otpResendTimer);
+      otpCooldownLeft = seconds || 60;
+      const btn = document.getElementById('authResendBtn');
+      if (!btn) return;
+      const tick = function () {
+        if (otpCooldownLeft <= 0) {
+          clearInterval(otpResendTimer);
+          btn.disabled = false;
+          btn.textContent = 'Resend Code';
+        } else {
+          btn.disabled = true;
+          btn.textContent = 'Resend in ' + otpCooldownLeft + 's';
+          otpCooldownLeft -= 1;
+        }
+      };
+      tick();
+      otpResendTimer = setInterval(tick, 1000);
+    }
+
+    function submitOtpEmail(event) {
+      event.preventDefault();
+      const input = document.getElementById('authEmailInput');
+      const email = input ? input.value.trim().toLowerCase() : '';
+      if (!email) return;
+
+      const btn = document.getElementById('authSendOtpBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending code...';
+      }
+      showAuthAlert('');
+      setLoadingBar(true);
+
+      google.script.run
+        .withSuccessHandler(function (res) {
+          setLoadingBar(false);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Send Verification Code';
+          }
+          otpPendingEmail = (res && res.email) ? res.email : email;
+          document.getElementById('authEmailForm').style.display = 'none';
+          document.getElementById('authCodeForm').style.display = 'flex';
+          document.getElementById('authGateSubtitle').textContent =
+            'We sent a 6-digit code to ' + otpPendingEmail + ' (valid 10 minutes). Check Spam/Promotions if not in Inbox.';
+          document.getElementById('authCodeInput').value = '';
+          showAuthAlert('Verification code sent! Enter the 6 digits from your email.', true);
+          startOtpResendCooldown(60);
+          setTimeout(function () { document.getElementById('authCodeInput').focus(); }, 60);
+        })
+        .withFailureHandler(function (err) {
+          setLoadingBar(false);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Send Verification Code';
+          }
+          showAuthAlert(formatFriendlyError(err, 'Unable to send verification code. Please try again.'));
+        })
+        .requestLoginOtp(email);
+    }
+
+    function resendOtpCode() {
+      if (!otpPendingEmail || otpCooldownLeft > 0) return;
+      const btn = document.getElementById('authResendBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending...';
+      }
+      showAuthAlert('');
+      setLoadingBar(true);
+
+      google.script.run
+        .withSuccessHandler(function () {
+          setLoadingBar(false);
+          showAuthAlert('A new 6-digit code was sent to ' + otpPendingEmail + '.', true);
+          startOtpResendCooldown(60);
+        })
+        .withFailureHandler(function (err) {
+          setLoadingBar(false);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Resend Code';
+          }
+          showAuthAlert(formatFriendlyError(err, 'Unable to resend code right now.'));
+        })
+        .requestLoginOtp(otpPendingEmail);
+    }
+
+    function submitOtpCode(event) {
+      event.preventDefault();
+      const codeInput = document.getElementById('authCodeInput');
+      const code = codeInput ? codeInput.value.replace(/\D/g, '').trim() : '';
+      if (code.length !== 6) {
+        showAuthAlert('Please enter all 6 digits from your verification email.');
+        return;
+      }
+
+      const btn = document.getElementById('authVerifyBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Verifying...';
+      }
+      showAuthAlert('');
+      setLoadingBar(true);
+
+      google.script.run
+        .withSuccessHandler(function (session) {
+          setLoadingBar(false);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Verify & Open Tracker';
+          }
+          saveStoredAuthToken(session.token);
+          closeAuthGate();
+          showToast('Welcome, ' + formatGreetingName(session.email) + '!');
+          loadData();
+        })
+        .withFailureHandler(function (err) {
+          setLoadingBar(false);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Verify & Open Tracker';
+          }
+          showAuthAlert(formatFriendlyError(err, 'Invalid or expired code. Please try again.'));
+        })
+        .verifyLoginOtp(otpPendingEmail, code);
+    }
+
+    function signOutUser() {
+      saveStoredAuthToken('');
+      appData = null;
+      const gPill = document.getElementById('userGreetingPill');
+      if (gPill) gPill.style.display = 'none';
+      streamText(document.getElementById('headerSubtitle'), 'Signed out');
+      openAuthGate('You have been signed out. Enter your email to sign in again.', true);
+    }
+
+    function renderAccessDeniedScreen(message) {
+      if (isPublicDemoMode()) return;
+      saveStoredAuthToken('');
+      const cleanMsg = formatFriendlyError(message, 'Please sign in with an authorized email address.');
+      openAuthGate(cleanMsg, false);
     }
 
     window.addEventListener('online', function () {
@@ -2741,7 +3092,7 @@
         if (!window.google || !google.script || !google.script.run || typeof window.DONATION_DEMO_STORAGE !== 'undefined') return;
         const msg = (err && err.message) ? err.message : String(err || '');
         if (!msg) return;
-        google.script.run.withFailureHandler(function () {}).logClientEvent('ERROR', context, msg);
+        google.script.run.withFailureHandler(function () {}).logClientEvent('ERROR', context, msg, currentAuthToken);
       } catch (ignore) {
         // Best-effort client telemetry only
       }
@@ -2779,7 +3130,18 @@
       applyPrivacyMode(isPrivacyHidden);
       updateNetworkBanner();
       streamText(document.getElementById('appBrandTitle'), 'Donation Tracker', { speedMs: 50, cursor: true });
-      loadData();
+      if (isPublicDemoMode()) {
+        loadData();
+      } else {
+        currentAuthToken = loadStoredAuthToken();
+        if (!currentAuthToken) {
+          streamText(document.getElementById('headerSubtitle'), 'Sign in required');
+          setSyncStatus('syncing', 'Sign in');
+          openAuthGate('');
+        } else {
+          loadData();
+        }
+      }
     });
 
     function showErrorModal(title, message, retryFn) {
@@ -2880,6 +3242,10 @@
     }
 
     function loadData() {
+      if (!isPublicDemoMode() && !currentAuthToken) {
+        openAuthGate('');
+        return;
+      }
       setSyncStatus('syncing', 'Syncing...');
       setLoadingBar(true);
       document.getElementById('refreshIcon').classList.add('spin-icon');
@@ -2919,7 +3285,7 @@
           }
           showErrorModal('Unable to Load Data', msg, loadData);
         })
-        .getAppData();
+        .getAppData(currentAuthToken);
     }
 
     function formatGreetingName(email) {
@@ -3468,7 +3834,7 @@
             formatFriendlyError(err, 'Unable to generate PDF summary. Please try again.')
           );
         })
-        .exportDonationViewPdf(month, type, dateFilter);
+        .exportDonationViewPdf(month, type, dateFilter, currentAuthToken);
     }
 
     function onAnalyticsScopeChange() {
@@ -5055,9 +5421,9 @@
         });
 
       if (rowNumber) {
-        runner.updateDonation(payload);
+        runner.updateDonation(payload, currentAuthToken);
       } else {
-        runner.addDonation(payload);
+        runner.addDonation(payload, currentAuthToken);
       }
     }
 
@@ -5111,7 +5477,7 @@
           setSyncStatus('error', 'Action failed');
           showErrorModal('Action Failed', formatFriendlyError(err, 'Unable to complete this action. Please try again.'));
         })
-        .deleteDonation(action.rowNumber, action.slNo);
+        .deleteDonation(action.rowNumber, action.slNo, currentAuthToken);
     }
 
     function getLocalTodayIso() {

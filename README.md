@@ -77,7 +77,7 @@ flowchart LR
 | :--- | :--- |
 | **👵 Senior-Friendly UX** | High-contrast dark/light themes, **A+ Large Text** toggle, 44px+ touch targets, instant rendering (zero auto-typing lag), local timezone date defaults, and clear **Back** buttons in every view & modal. |
 | **📅 Daily & Monthly Views** | Segmented **Monthly / Daily** toggles in both **Entries** and **View** tabs, with a quick date picker + **Today** button for daily checking and statements. |
-| **🔒 Email Allowlist Access Control** | Optional fail-closed `ALLOWED_USERS` Script Property restricts access to listed Google emails across every backend endpoint. Unauthorized visitors see a branded **Access Restricted** page directing them to the Jai Jagannath Admin Team. |
+| **🔒 Email OTP Allowlist Login** | Works cleanly even with **multiple Gmail accounts** signed into Chrome/Firefox — zero Sheet sharing, zero unverified-app popups! Listed `ALLOWED_USERS` verify via a 6-digit email OTP and stay signed in for **30 days** using HMAC-SHA256 tokens re-checked against `ALLOWED_USERS` on every request. |
 | **👁️ One-Tap Privacy Mask** | Click the eye icon in the header to mask all rupee figures (`Rs. ••••`) when viewing the tracker in public. Print modal warns if masking is active so magazines never publish hidden amounts by accident. |
 | **📊 6 Publication-Ready Graphs** | Scoped **Overall** or **Monthly** Chart.js analytics with direct print-readable labels & pill halos, data-driven palette, and refined gridlines: Collections & Balance Trend (monthly or daily), Donor Type Share, Cash vs Bank/UPI Split, Donor Count & Avg Gift / Weekly Breakdown, Mode by Donor Type, and Contribution Size Distribution. |
 | **🖨️ Magazine Print & High-Res PNG Export** | **Print for Magazine** modal with A4 Portrait/Landscape, custom title/subtitle, section/chart checkboxes, and Grayscale mode, plus per-chart and batch **white-background PNG** downloads and **CSV** exports. |
@@ -133,7 +133,8 @@ Go to **Project Settings → Script Properties → Add script property** and set
 
 1. Open `test.gs`, select **`runAllTests`** in the toolbar, and click **Run** to verify live CRUD, validation, concurrency guards, PDF export, and security checks.
 2. Click **Deploy → New deployment → Web app**.
-3. Set **Execute as:** `Me` and **Who has access:** `Anyone with Google account` *(required so Apps Script can verify signed-in users against `ALLOWED_USERS`; note: consumer `@gmail.com` accounts may have email blanked under `Execute as: Me` outside a Workspace domain — if emails are blank, share the Sheet view/edit access with those users and switch to `Execute as: User accessing the web app`)*.
+3. Set **Execute as:** `Me` and **Who has access:** `Anyone` *(visitors authenticate with the built-in Email OTP screen against `ALLOWED_USERS` — no Google Sheet sharing or multi-account Chrome profile issues!)*.
+4. In the Apps Script editor toolbar, select **`authorizeApp`** and click **Run** once to approve `spreadsheets` and `script.send_mail` permissions.
 4. Open the Web App URL on mobile or desktop and bookmark it to your home screen!
 
 </details>
