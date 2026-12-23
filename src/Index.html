@@ -266,6 +266,40 @@
     .status-pill.syncing { background: var(--info-soft); color: var(--info); border-color: var(--info-border); }
     .status-pill.ok { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
     .status-pill.error { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+    .user-greeting-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 11px 5px 5px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      white-space: nowrap;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .user-greeting-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .user-avatar-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #059669, #4338ca);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
     .status-dot {
       width: 8px;
       height: 8px;
@@ -1847,6 +1881,10 @@
       </nav>
 
       <div class="header-actions">
+        <span id="userGreetingPill" class="user-greeting-pill" style="display:none;" aria-live="polite">
+          <span class="user-avatar-dot" id="userAvatarInitial" aria-hidden="true">U</span>
+          <span class="user-greeting-text" id="userGreetingText">Hello</span>
+        </span>
         <span id="syncStatusPill" class="status-pill syncing" role="status" aria-live="polite">
           <span class="status-dot"></span>
           <span id="syncStatusText">Syncing...</span>
@@ -2864,6 +2902,14 @@
         .getAppData();
     }
 
+    function formatGreetingName(email) {
+      const local = String(email || '').split('@')[0] || '';
+      if (!local) return 'User';
+      const firstPart = local.split(/[._+\-]+/)[0] || local;
+      const cleaned = firstPart.replace(/\d+$/g, '') || firstPart;
+      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+    }
+
     function onDataLoaded(data) {
       appData = data;
       const countText = isPrivacyHidden ? '••' : data.summary.totalCount;
@@ -2874,7 +2920,21 @@
       );
       const pill = document.getElementById('syncStatusPill');
       if (pill && data.currentUser) {
-        pill.title = 'Signed in as ' + data.currentUser;
+        pill.title = 'Signed in as ' + data.currentUser + ' (Access granted)';
+      }
+      const greetingPill = document.getElementById('userGreetingPill');
+      const greetingText = document.getElementById('userGreetingText');
+      const avatarInitial = document.getElementById('userAvatarInitial');
+      if (greetingPill && greetingText && avatarInitial) {
+        if (data.currentUser) {
+          const friendlyName = formatGreetingName(data.currentUser);
+          greetingText.textContent = 'Hello, ' + friendlyName;
+          avatarInitial.textContent = friendlyName.charAt(0).toUpperCase();
+          greetingPill.title = 'Signed in as ' + data.currentUser + ' • Access granted';
+          greetingPill.style.display = 'inline-flex';
+        } else {
+          greetingPill.style.display = 'none';
+        }
       }
 
       populateDropdowns();

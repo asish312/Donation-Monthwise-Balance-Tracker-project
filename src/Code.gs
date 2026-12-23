@@ -59,16 +59,20 @@ function safeGetUserEmail_(userObj) {
 }
 
 /**
- * Creates a tagged authorization Error so access failures are clearly surfaced.
+ * Creates a tagged authorization Error with safe caller diagnostics so access
+ * failures clearly state who attempted login, access status, and exact reason.
+ * Never leaks other users' emails from ALLOWED_USERS.
  * @param {string} message User-facing denial reason.
  * @param {string=} email Signed-in email if known.
+ * @param {Object=} diagnostics Structured non-sensitive diagnostic info.
  * @returns {Error}
  * @private
  */
-function authError_(message, email) {
+function authError_(message, email, diagnostics) {
   const err = new Error(ACCESS_DENIED_PREFIX + message);
   err.isAuthError = true;
   err.userEmail = email || '';
+  err.diagnostics = diagnostics || null;
   return err;
 }
 
@@ -107,6 +111,34 @@ function authorizeApp() {
 }
 
 /**
+ * Diagnostic helper to inspect exact login, allowlist count, and Sheet access
+ * in the Apps Script Execution Log. Never prints other users' emails.
+ */
+function debugAuthStatus() {
+  const props = readScriptProperties_();
+  const allowedUsers = getAllowedUsers_(props);
+  const activeInfo = safeReadSessionEmail_(function () { return Session.getActiveUser(); });
+  const effectiveInfo = safeReadSessionEmail_(function () { return Session.getEffectiveUser(); });
+  const isListed = Boolean(activeInfo.email && allowedUsers.indexOf(activeInfo.email) !== -1);
+  let sheetStatus = 'NOT CHECKED';
+  try {
+    const cfg = getConfig_(props);
+    const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
+    sheetStatus = 'OK ("' + ss.getName() + '")';
+  } catch (err) {
+    sheetStatus = 'ERROR: ' + (err && err.message ? err.message : err);
+  }
+  console.log(
+    'debugAuthStatus | activeEmail=' + (activeInfo.email || '(empty)') +
+    ' | activePermErr=' + (activeInfo.permissionError || 'none') +
+    ' | effectiveEmail=' + (effectiveInfo.email || '(empty)') +
+    ' | allowedUsersCount=' + allowedUsers.length +
+    ' | callerInAllowlist=' + isListed +
+    ' | sheetAccess=' + sheetStatus
+  );
+}
+
+/**
  * Verifies the active signed-in user against Script Property ALLOWED_USERS.
  * Fails closed: if ALLOWED_USERS is set, only listed emails are granted access.
  * If ALLOWED_USERS is unset, only the script owner (active === effective) is permitted.
@@ -122,8 +154,14 @@ function requireAuthorizedUser_(preloadedProps) {
   if (activeInfo.permissionError) {
     console.error('requireAuthorizedUser_: Missing email permission: ' + activeInfo.permissionError);
     throw authError_(
-      'The app needs updated email verification permission before checking access. Admin: open Apps Script, run authorizeApp() once to approve permissions, and redeploy a new version. Otherwise contact the ' + ADMIN_TEAM_NAME + '.',
-      ''
+      'The app needs updated email verification permission before checking access. Please connect with the ' + ADMIN_TEAM_NAME + '.',
+      '',
+      {
+        code: 'PERMISSION_MISSING',
+        reason: 'Missing Google userinfo.email OAuth permission on this deployment.',
+        hint: 'Admin: open Apps Script Editor, run authorizeApp() once, approve permissions, then Deploy > Manage deployments > Edit > New version.',
+        allowedCount: allowedUsers.length
+      }
     );
   }
 
@@ -131,17 +169,29 @@ function requireAuthorizedUser_(preloadedProps) {
 
   if (allowedUsers.length > 0) {
     if (!activeEmail) {
-      console.warn('requireAuthorizedUser_: Denied request with unverified/empty user email.');
+      console.warn('requireAuthorizedUser_: Denied request with empty email | allowedCount=' + allowedUsers.length);
       throw authError_(
-        'Access is not available because your Google account email could not be verified. Please sign in with an authorized Google account or connect with the ' + ADMIN_TEAM_NAME + '.',
-        ''
+        'Google did not share your email address with this web app, so access could not be verified. Please connect with the ' + ADMIN_TEAM_NAME + '.',
+        '',
+        {
+          code: 'EMAIL_EMPTY',
+          reason: 'Session.getActiveUser().getEmail() returned empty.',
+          hint: 'If signed into multiple Google accounts in the same browser, open this link in an Incognito window with only your authorized Google account. Otherwise, ensure the deployment runs with "Execute as: User accessing the web app" and "Who has access: Anyone with Google account".',
+          allowedCount: allowedUsers.length
+        }
       );
     }
     if (allowedUsers.indexOf(activeEmail) === -1) {
-      console.warn('requireAuthorizedUser_: Denied unauthorized user: ' + activeEmail);
+      console.warn('requireAuthorizedUser_: Denied unlisted user=' + activeEmail + ' | allowedCount=' + allowedUsers.length);
       throw authError_(
-        'Access is not available for ' + activeEmail + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
-        activeEmail
+        'You do not have access with ' + activeEmail + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
+        activeEmail,
+        {
+          code: 'EMAIL_NOT_LISTED',
+          reason: 'Your email (' + activeEmail + ') is not listed in the authorized users list (ALLOWED_USERS).',
+          hint: 'Switch to an authorized Google account, or ask the ' + ADMIN_TEAM_NAME + ' to add ' + activeEmail + ' to ALLOWED_USERS in Project Settings > Script Properties.',
+          allowedCount: allowedUsers.length
+        }
       );
     }
     return { email: activeEmail, props: props, isOwnerFallback: false };
@@ -152,68 +202,109 @@ function requireAuthorizedUser_(preloadedProps) {
   if (effectiveInfo.permissionError) {
     console.error('requireAuthorizedUser_: Missing getEffectiveUser permission: ' + effectiveInfo.permissionError);
     throw authError_(
-      'The app needs updated email verification permission before checking access. Admin: open Apps Script, run authorizeApp() once to approve permissions, and redeploy a new version. Otherwise contact the ' + ADMIN_TEAM_NAME + '.',
-      activeEmail
+      'The app needs updated email verification permission before checking access. Please connect with the ' + ADMIN_TEAM_NAME + '.',
+      activeEmail,
+      {
+        code: 'PERMISSION_MISSING',
+        reason: 'Missing Google userinfo.email OAuth permission for Session.getEffectiveUser().',
+        hint: 'Admin: run authorizeApp() once in the Apps Script Editor, approve permissions, and redeploy a new version.',
+        allowedCount: 0
+      }
     );
   }
 
   const effectiveEmail = effectiveInfo.email;
   if (activeEmail && effectiveEmail && activeEmail === effectiveEmail) {
-    console.warn('requireAuthorizedUser_: ALLOWED_USERS is not configured. Allowing script owner (' + activeEmail + '). Set ALLOWED_USERS in Project Settings > Script Properties.');
+    console.warn('requireAuthorizedUser_: ALLOWED_USERS is not configured. Allowing script owner (' + activeEmail + ').');
     return { email: activeEmail, props: props, isOwnerFallback: true };
   }
 
-  console.warn('requireAuthorizedUser_: Denied request because ALLOWED_USERS is not configured and caller is not script owner.');
+  console.warn('requireAuthorizedUser_: Denied | active=' + (activeEmail || '(empty)') + ' | allowedCount=0');
   throw authError_(
-    'Access is not available for this account. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
-    activeEmail
+    'You do not have access right now because the authorized users list is not configured yet. Please connect with the ' + ADMIN_TEAM_NAME + '.',
+    activeEmail,
+    {
+      code: 'ALLOWLIST_NOT_CONFIGURED',
+      reason: 'ALLOWED_USERS is empty or not set in Project Settings > Script Properties.',
+      hint: 'Admin: add ALLOWED_USERS with comma-separated emails (including your own) under Project Settings > Script Properties, or check your Google account.',
+      allowedCount: 0
+    }
   );
 }
 
 /**
- * Builds a clean, accessible, senior-friendly Access Denied HTML page.
+ * Builds a clean, accessible, senior-friendly Access Denied HTML page showing
+ * who attempted access, exact denial status, reason, and helpful next step.
+ * Never reveals other users' emails.
  * @param {string} rawMessage Denial explanation.
  * @param {string=} userEmail Signed-in email if available.
+ * @param {Object=} diagnostics Optional non-sensitive diagnostic object.
  * @returns {string} HTML string.
  * @private
  */
-function buildAccessDeniedHtml_(rawMessage, userEmail) {
+function buildAccessDeniedHtml_(rawMessage, userEmail, diagnostics) {
   const cleanMsg = String(rawMessage || '').replace(ACCESS_DENIED_PREFIX, '').trim() ||
-    ('Access is not available. Please connect with the ' + ADMIN_TEAM_NAME + '.');
-  const emailBadge = userEmail
-    ? '<p class="acct">Signed in as: <strong>' + escapeXml_(userEmail) + '</strong></p>'
-    : '';
+    ('You do not have access. Please connect with the ' + ADMIN_TEAM_NAME + '.');
+  const diag = diagnostics || {};
+  const detectedAccount = userEmail
+    ? escapeXml_(userEmail)
+    : 'Not provided by Google (empty email)';
+  const reasonText = diag.reason
+    ? escapeXml_(diag.reason)
+    : escapeXml_(cleanMsg);
+  const hintText = diag.hint
+    ? escapeXml_(diag.hint)
+    : escapeXml_('Try opening this link in an Incognito window with only your authorized Google account, or contact the ' + ADMIN_TEAM_NAME + '.');
+  const allowlistStatus = (typeof diag.allowedCount === 'number')
+    ? (diag.allowedCount > 0 ? ('Configured (' + diag.allowedCount + (diag.allowedCount === 1 ? ' user)' : ' users)')) : 'Not configured (0 users)')
+    : 'Checked on server';
 
   return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>Access Restricted — Donation &amp; Balance Tracker</title>' +
+    '<title>Access Denied — Donation &amp; Balance Tracker</title>' +
     '<style>' +
       'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;' +
       'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#090e1a;color:#f8fafc;box-sizing:border-box;}' +
       '*{box-sizing:border-box;}' +
-      '.card{max-width:480px;width:100%;background:#111827;border:1.5px solid #475569;border-radius:18px;padding:28px 24px;text-align:center;' +
+      '.card{max-width:520px;width:100%;background:#111827;border:1.5px solid #475569;border-radius:18px;padding:26px 22px;text-align:center;' +
       'box-shadow:0 12px 32px rgba(0,0,0,0.45);}' +
-      '.icon{width:56px;height:56px;margin:0 auto 14px;border-radius:14px;background:rgba(239,68,68,0.18);border:1.5px solid #f87171;' +
+      '.icon{width:54px;height:54px;margin:0 auto 12px;border-radius:14px;background:rgba(239,68,68,0.18);border:1.5px solid #f87171;' +
       'color:#fca5a5;display:grid;place-items:center;}' +
-      'h1{font-size:22px;margin:0 0 10px;line-height:1.25;}' +
-      '.msg{font-size:16px;line-height:1.55;color:#e2e8f0;margin:0 0 14px;}' +
-      '.acct{font-size:14px;color:#cbd5e1;background:#1e293b;border:1px solid #475569;border-radius:10px;padding:9px 12px;margin:0 0 16px;word-break:break-word;}' +
-      '.actions{display:flex;flex-direction:column;gap:10px;margin-top:8px;}' +
-      'a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 16px;border-radius:10px;' +
+      '.status-chip{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(239,68,68,0.2);border:1px solid #f87171;' +
+      'color:#fca5a5;font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:8px;}' +
+      'h1{font-size:21px;margin:0 0 8px;line-height:1.25;}' +
+      '.msg{font-size:15px;line-height:1.5;color:#e2e8f0;margin:0 0 14px;}' +
+      '.diag{text-align:left;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:13px;line-height:1.45;}' +
+      '.diag-row{padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16);word-break:break-word;}' +
+      '.diag-row:last-child{border-bottom:none;padding-bottom:0;}' +
+      '.diag-k{color:#94a3b8;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:1px;}' +
+      '.diag-v{color:#f8fafc;font-weight:600;}' +
+      '.diag-v.warn{color:#fcd34d;}' +
+      '.hint{font-size:13px;line-height:1.45;color:#cbd5e1;background:rgba(99,102,241,0.12);border:1px solid rgba(129,140,248,0.35);' +
+      'border-radius:10px;padding:10px 12px;margin:0 0 16px;text-align:left;}' +
+      '.actions{display:flex;flex-direction:column;gap:10px;}' +
+      'a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border-radius:10px;' +
       'font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;border:none;font-family:inherit;}' +
       '.btn-primary{background:linear-gradient(135deg,#3730a3,#4338ca);color:#ffffff;}' +
       '.btn-ghost{background:#1e293b;color:#f8fafc;border:1.5px solid #475569;}' +
-      '.foot{margin-top:16px;font-size:13px;color:#94a3b8;}' +
+      '.foot{margin-top:14px;font-size:12px;color:#94a3b8;}' +
     '</style></head><body>' +
     '<main class="card" role="alert">' +
       '<div class="icon" aria-hidden="true">' +
-        '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
           '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
         '</svg>' +
       '</div>' +
-      '<h1>Access Restricted</h1>' +
+      '<span class="status-chip">No Access</span>' +
+      '<h1>Access Denied</h1>' +
       '<p class="msg">' + escapeXml_(cleanMsg) + '</p>' +
-      emailBadge +
+      '<div class="diag">' +
+        '<div class="diag-row"><span class="diag-k">User Account Detected</span><span class="diag-v' + (userEmail ? '' : ' warn') + '">' + detectedAccount + '</span></div>' +
+        '<div class="diag-row"><span class="diag-k">Access Status</span><span class="diag-v" style="color:#fca5a5;">Denied (No Access)</span></div>' +
+        '<div class="diag-row"><span class="diag-k">Why It Failed</span><span class="diag-v">' + reasonText + '</span></div>' +
+        '<div class="diag-row"><span class="diag-k">Allowlist Status</span><span class="diag-v">' + escapeXml_(allowlistStatus) + '</span></div>' +
+      '</div>' +
+      '<div class="hint"><strong>What to try:</strong> ' + hintText + '</div>' +
       '<div class="actions">' +
         '<a class="btn btn-primary" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener noreferrer">Switch Google Account</a>' +
         '<button type="button" class="btn btn-ghost" onclick="window.location.reload()">Try Again</button>' +
@@ -326,8 +417,8 @@ function doGet() {
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
     if (err && err.isAuthError) {
-      return HtmlService.createHtmlOutput(buildAccessDeniedHtml_(err.message, err.userEmail))
-        .setTitle('Access Restricted — Donation & Balance Tracker')
+      return HtmlService.createHtmlOutput(buildAccessDeniedHtml_(err.message, err.userEmail, err.diagnostics))
+        .setTitle('Access Denied — Donation & Balance Tracker')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
     console.error('doGet failed: ' + (err && err.stack ? err.stack : err));
