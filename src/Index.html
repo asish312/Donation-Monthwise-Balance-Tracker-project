@@ -2445,6 +2445,7 @@
             <label class="print-check"><input type="checkbox" id="printChartTypeMode" checked> Mode by Donor Type</label>
             <label class="print-check"><input type="checkbox" id="printChartGiftSize" checked> Gift Size Distribution</label>
           </div>
+          <p class="analytics-scope-hint" style="margin:4px 0 0;">Tip: In your browser&rsquo;s print dialog, uncheck <strong>Headers and footers</strong> for a clean magazine page without the date &amp; URL.</p>
         </div>
       </div>
       <div class="modal-footer">
@@ -3504,13 +3505,41 @@
         { label: 'Wk 5 (29–31)', cash: 0, bank: 0, total: 0, count: 0 }
       ];
 
-      const bracketDefs = [
-        { label: 'Up to ₹500', min: 0, max: 500 },
-        { label: '₹501–₹1,000', min: 500.01, max: 1000 },
-        { label: '₹1,001–₹2,500', min: 1000.01, max: 2500 },
-        { label: '₹2,501–₹5,000', min: 2500.01, max: 5000 },
-        { label: 'Above ₹5,000', min: 5000.01, max: Infinity }
-      ];
+      let maxEntryTotal = 0;
+      entries.forEach(function (e) {
+        if ((e.total || 0) > maxEntryTotal) maxEntryTotal = e.total;
+      });
+      const bracketDefs = maxEntryTotal > 100000
+        ? [
+            { label: 'Up to ₹5,000', min: 0, max: 5000 },
+            { label: '₹5,001–₹15,000', min: 5000.01, max: 15000 },
+            { label: '₹15,001–₹35,000', min: 15000.01, max: 35000 },
+            { label: '₹35,001–₹75,000', min: 35000.01, max: 75000 },
+            { label: 'Above ₹75,000', min: 75000.01, max: Infinity }
+          ]
+        : (maxEntryTotal > 25000
+          ? [
+              { label: 'Up to ₹2,500', min: 0, max: 2500 },
+              { label: '₹2,501–₹10,000', min: 2500.01, max: 10000 },
+              { label: '₹10,001–₹25,000', min: 10000.01, max: 25000 },
+              { label: '₹25,001–₹50,000', min: 25000.01, max: 50000 },
+              { label: 'Above ₹50,000', min: 50000.01, max: Infinity }
+            ]
+          : (maxEntryTotal > 10000
+            ? [
+                { label: 'Up to ₹1,000', min: 0, max: 1000 },
+                { label: '₹1,001–₹2,500', min: 1000.01, max: 2500 },
+                { label: '₹2,501–₹5,000', min: 2500.01, max: 5000 },
+                { label: '₹5,001–₹10,000', min: 5000.01, max: 10000 },
+                { label: 'Above ₹10,000', min: 10000.01, max: Infinity }
+              ]
+            : [
+                { label: 'Up to ₹500', min: 0, max: 500 },
+                { label: '₹501–₹1,000', min: 500.01, max: 1000 },
+                { label: '₹1,001–₹2,500', min: 1000.01, max: 2500 },
+                { label: '₹2,501–₹5,000', min: 2500.01, max: 5000 },
+                { label: 'Above ₹5,000', min: 5000.01, max: Infinity }
+              ]));
       const brackets = bracketDefs.map(function (b) {
         return { label: b.label, min: b.min, max: b.max, count: 0, total: 0, share: 0 };
       });
@@ -3866,7 +3895,7 @@
               if (total > 0 && meta && meta.data) {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.font = 'bold ' + (forExport ? 18 : 12) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                ctx.font = 'bold ' + (forExport ? 26 : 12) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
                 meta.data.forEach(function (arc, i) {
                   const val = Number(ds.data[i]) || 0;
                   const pct = (val / total) * 100;
@@ -3881,12 +3910,12 @@
                   const cy = (chart.chartArea.top + chart.chartArea.bottom) / 2;
                   ctx.fillStyle = forExport ? '#475569' : textColor;
                   ctx.globalAlpha = 0.85;
-                  ctx.font = '700 ' + (forExport ? 15 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
-                  ctx.fillText(cfg.centerTitle || '', cx, cy - (forExport ? 14 : 9));
+                  ctx.font = '700 ' + (forExport ? 20 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                  ctx.fillText(cfg.centerTitle || '', cx, cy - (forExport ? 18 : 9));
                   ctx.globalAlpha = 1;
                   ctx.fillStyle = textColor;
-                  ctx.font = '800 ' + (forExport ? 24 : 15) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
-                  ctx.fillText(cfg.centerValue || '', cx, cy + (forExport ? 12 : 8));
+                  ctx.font = '800 ' + (forExport ? 32 : 15) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                  ctx.fillText(cfg.centerValue || '', cx, cy + (forExport ? 16 : 8));
                 }
               }
             }
@@ -3897,7 +3926,7 @@
             const labelsCount = (chart.data.labels || []).length;
             const skipEvery = labelsCount > 18 ? Math.ceil(labelsCount / 14) : 1;
             const stackName = cfg.stackedBarTotals;
-            ctx.font = '700 ' + (forExport ? 14 : 10) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+            ctx.font = '700 ' + (forExport ? 20 : 10) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
             ctx.fillStyle = textColor;
@@ -3925,7 +3954,7 @@
 
               if (sum > 0 && xCenter !== null && minTopY < Infinity) {
                 const txt = masked ? '••' : formatCompactRs(sum, false);
-                const fSize = forExport ? 14 : 10;
+                const fSize = forExport ? 20 : 10;
                 drawHaloLabel(ctx, txt, xCenter, Math.max(chart.chartArea.top + fSize + 4, minTopY - 4), textColor, pillBg, fSize);
               }
             }
@@ -3937,7 +3966,7 @@
             const meta = chart.getDatasetMeta(dsIdx);
             const ds = chart.data.datasets[dsIdx];
             if (meta && !meta.hidden && ds && ds.data) {
-              ctx.font = '700 ' + (forExport ? 15 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+              ctx.font = '700 ' + (forExport ? 21 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'bottom';
               ctx.fillStyle = textColor;
@@ -3953,7 +3982,7 @@
                 } else {
                   txt = formatCompactRs(val, false);
                 }
-                const fSize = forExport ? 15 : 11;
+                const fSize = forExport ? 21 : 11;
                 drawHaloLabel(ctx, txt, bar.x, Math.max(chart.chartArea.top + fSize + 4, bar.y - 4), textColor, pillBg, fSize);
               });
             }
@@ -3962,7 +3991,7 @@
           // Horizontal stacked bar totals at right end
           if (cfg.horizontalTotals && chart.config.type === 'bar') {
             const labelsCount = (chart.data.labels || []).length;
-            ctx.font = '700 ' + (forExport ? 14 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+            ctx.font = '700 ' + (forExport ? 20 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.fillStyle = textColor;
@@ -4002,8 +4031,8 @@
         ? '#ffffff'
         : (getComputedStyle(document.documentElement).getPropertyValue('--surface-alt').trim() || '#1e293b');
       const labelPlugin = createMagazineLabelPlugin(masked, p.text, forExport, haloBg);
-      const legendFontSize = forExport ? 16 : 12;
-      const tickFontSize = forExport ? 15 : 11;
+      const legendFontSize = forExport ? 21 : 12;
+      const tickFontSize = forExport ? 20 : 11;
       const animConfig = forExport ? false : { duration: 550, easing: 'easeOutQuart' };
 
       if (chartKey === 'trend') {
@@ -4112,7 +4141,7 @@
             plugins: {
               legend: {
                 position: 'bottom',
-                labels: { color: p.text, boxWidth: 14, font: { size: forExport ? 14 : 11, weight: 'bold' }, padding: forExport ? 14 : 10 }
+                labels: { color: p.text, boxWidth: 16, font: { size: forExport ? 18 : 11, weight: 'bold' }, padding: forExport ? 14 : 10 }
               },
               tooltip: {
                 callbacks: {
@@ -4164,7 +4193,7 @@
             plugins: {
               legend: {
                 position: 'bottom',
-                labels: { color: p.text, boxWidth: 14, font: { size: forExport ? 15 : 11, weight: 'bold' }, padding: forExport ? 16 : 10 }
+                labels: { color: p.text, boxWidth: 16, font: { size: forExport ? 19 : 11, weight: 'bold' }, padding: forExport ? 16 : 10 }
               },
               tooltip: {
                 callbacks: {
@@ -4336,7 +4365,7 @@
               y: {
                 stacked: true,
                 grid: { display: false },
-                ticks: { color: p.text, font: { size: forExport ? 14 : 11, weight: '600' } }
+                ticks: { color: p.text, font: { size: forExport ? 20 : 11, weight: '600' } }
               }
             }
           }
@@ -4381,7 +4410,7 @@
               }
             },
             scales: {
-              x: { grid: { display: false }, ticks: { color: p.text, font: { size: forExport ? 15 : 11, weight: '600' } } },
+              x: { grid: { display: false }, ticks: { color: p.text, font: { size: forExport ? 21 : 11, weight: '600' } } },
               y: {
                 beginAtZero: true,
                 grace: '16%',
@@ -4447,11 +4476,11 @@
       const config = buildChartConfig(chartKey, analytics, { forExport: true, masked: masked });
       if (!config) return null;
 
-      const width = meta.wide ? 1700 : 1250;
-      const height = meta.wide ? 960 : 940;
-      const headerH = 118;
+      const width = meta.wide ? 1920 : 1250;
+      const height = meta.wide ? 720 : 860;
+      const headerH = 112;
       const footerH = 48;
-      const padX = 44;
+      const padX = 40;
 
       // Render Chart.js cleanly onto an offscreen canvas with white background
       const innerW = width - padX * 2;
