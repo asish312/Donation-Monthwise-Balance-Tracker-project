@@ -73,6 +73,40 @@ function authError_(message, email) {
 }
 
 /**
+ * Safely invokes a Session user getter (e.g., Session.getActiveUser) and normalizes the email.
+ * Catches permission exceptions thrown by Session.getActiveUser()/getEffectiveUser() itself.
+ * @param {Function} getter Zero-arg callback returning a GoogleAppsScript User object.
+ * @returns {{email: string, permissionError: string}}
+ * @private
+ */
+function safeReadSessionEmail_(getter) {
+  try {
+    const userObj = getter();
+    const email = userObj && typeof userObj.getEmail === 'function'
+      ? normalizeEmail_(userObj.getEmail())
+      : '';
+    return { email: email, permissionError: '' };
+  } catch (err) {
+    const msg = err && err.message ? String(err.message) : String(err || '');
+    return { email: '', permissionError: msg };
+  }
+}
+
+/**
+ * One-click helper to trigger Google OAuth consent for required scopes
+ * (userinfo.email + spreadsheets) inside the Apps Script Editor.
+ * Select "authorizeApp" in the toolbar and click Run once after updating Code.gs.
+ */
+function authorizeApp() {
+  const props = readScriptProperties_();
+  const activeEmail = safeReadSessionEmail_(function () { return Session.getActiveUser(); }).email;
+  const effectiveEmail = safeReadSessionEmail_(function () { return Session.getEffectiveUser(); }).email;
+  const cfg = getConfig_(props);
+  const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
+  console.log('authorizeApp: OK | active=' + activeEmail + ' | effective=' + effectiveEmail + ' | sheet="' + ss.getName() + '"');
+}
+
+/**
  * Verifies the active signed-in user against Script Property ALLOWED_USERS.
  * Fails closed: if ALLOWED_USERS is set, only listed emails are granted access.
  * If ALLOWED_USERS is unset, only the script owner (active === effective) is permitted.
@@ -83,8 +117,17 @@ function authError_(message, email) {
 function requireAuthorizedUser_(preloadedProps) {
   const props = preloadedProps || readScriptProperties_();
   const allowedUsers = getAllowedUsers_(props);
-  const activeEmail = safeGetUserEmail_(Session.getActiveUser());
-  const effectiveEmail = safeGetUserEmail_(Session.getEffectiveUser());
+  const activeInfo = safeReadSessionEmail_(function () { return Session.getActiveUser(); });
+
+  if (activeInfo.permissionError) {
+    console.error('requireAuthorizedUser_: Missing email permission: ' + activeInfo.permissionError);
+    throw authError_(
+      'The app needs updated email verification permission before checking access. Admin: open Apps Script, run authorizeApp() once to approve permissions, and redeploy a new version. Otherwise contact the ' + ADMIN_TEAM_NAME + '.',
+      ''
+    );
+  }
+
+  const activeEmail = activeInfo.email;
 
   if (allowedUsers.length > 0) {
     if (!activeEmail) {
@@ -104,7 +147,17 @@ function requireAuthorizedUser_(preloadedProps) {
     return { email: activeEmail, props: props, isOwnerFallback: false };
   }
 
-  // ALLOWED_USERS not configured yet: fail closed for everyone except the script owner
+  // ALLOWED_USERS not configured yet: only now check effectiveUser to allow script owner
+  const effectiveInfo = safeReadSessionEmail_(function () { return Session.getEffectiveUser(); });
+  if (effectiveInfo.permissionError) {
+    console.error('requireAuthorizedUser_: Missing getEffectiveUser permission: ' + effectiveInfo.permissionError);
+    throw authError_(
+      'The app needs updated email verification permission before checking access. Admin: open Apps Script, run authorizeApp() once to approve permissions, and redeploy a new version. Otherwise contact the ' + ADMIN_TEAM_NAME + '.',
+      activeEmail
+    );
+  }
+
+  const effectiveEmail = effectiveInfo.email;
   if (activeEmail && effectiveEmail && activeEmail === effectiveEmail) {
     console.warn('requireAuthorizedUser_: ALLOWED_USERS is not configured. Allowing script owner (' + activeEmail + '). Set ALLOWED_USERS in Project Settings > Script Properties.');
     return { email: activeEmail, props: props, isOwnerFallback: true };
