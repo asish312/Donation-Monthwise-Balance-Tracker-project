@@ -182,16 +182,52 @@ function isEmailOtpEnabled_(props) {
 }
 
 /**
- * Returns non-sensitive authentication mode config for the login screen.
- * @returns {{otpEnabled: boolean}}
+ * Attempts silent auto-login ONLY when Google confirms the caller is the script owner
+ * (activeEmail === effectiveEmail, or matches optional Script Property OWNER_EMAIL).
+ * Never throws and never affects non-owner visitors.
+ * @param {Object<string, string>} props Script properties map.
+ * @returns {{token: string, email: string, expiresAt: number}|null}
+ * @private
+ */
+function tryAutoLoginOwner_(props) {
+  try {
+    if (typeof Session === 'undefined' || !Session.getActiveUser || !Session.getEffectiveUser) {
+      return null;
+    }
+    const activeEmail = normalizeEmail_(Session.getActiveUser().getEmail());
+    const effectiveEmail = normalizeEmail_(Session.getEffectiveUser().getEmail());
+    const configuredOwner = normalizeEmail_(props && props.OWNER_EMAIL ? props.OWNER_EMAIL : '');
+    const ownerEmail = configuredOwner || effectiveEmail;
+    if (!activeEmail || !ownerEmail || activeEmail !== ownerEmail) {
+      return null;
+    }
+    const allowedUsers = getAllowedUsers_(props);
+    if (allowedUsers.length > 0 && allowedUsers.indexOf(activeEmail) === -1) {
+      return null;
+    }
+    const session = issueSessionToken_(activeEmail, props);
+    logEvent_('INFO', 'OWNER_AUTO_LOGIN', 'Auto-opened session for script owner', { userEmail: activeEmail, props: props });
+    return session;
+  } catch (ignore) {
+    // If userinfo.email scope is not approved yet or Google hides email, fall back smoothly to login form
+    return null;
+  }
+}
+
+/**
+ * Returns non-sensitive authentication mode config for the login screen,
+ * plus an auto-issued session when the verified script owner opens the app.
+ * @returns {{otpEnabled: boolean, autoSession: Object|null}}
  */
 function getAuthConfig() {
   try {
     const props = readScriptProperties_();
-    return { otpEnabled: isEmailOtpEnabled_(props) };
+    const otpEnabled = isEmailOtpEnabled_(props);
+    const autoSession = tryAutoLoginOwner_(props);
+    return { otpEnabled: otpEnabled, autoSession: autoSession };
   } catch (err) {
     logEvent_('ERROR', 'GET_AUTH_CONFIG_FAILED', err && err.message ? err.message : String(err));
-    return { otpEnabled: false };
+    return { otpEnabled: false, autoSession: null };
   }
 }
 

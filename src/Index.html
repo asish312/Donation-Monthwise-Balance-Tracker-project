@@ -2915,14 +2915,21 @@
       }
     }
 
-    function syncAuthModeFromServer() {
+    function syncAuthModeFromServer(autoOpenOnOwner) {
       if (isPublicDemoMode()) return;
       google.script.run
         .withSuccessHandler(function (cfg) {
           applyAuthModeUi(cfg ? cfg.otpEnabled : false);
+          if (autoOpenOnOwner && cfg && cfg.autoSession && cfg.autoSession.token) {
+            saveStoredAuthToken(cfg.autoSession.token);
+            closeAuthGate();
+            loadData();
+          }
         })
         .withFailureHandler(function () {
-          // Keep default simple login mode if config check fails
+          if (autoOpenOnOwner) {
+            openAuthGate('');
+          }
         })
         .getAuthConfig();
     }
@@ -2935,7 +2942,7 @@
       resetOtpToEmailStep();
       showAuthAlert(message || '', Boolean(isInfo));
       gate.classList.add('open');
-      syncAuthModeFromServer();
+      syncAuthModeFromServer(false);
       const input = document.getElementById('authEmailInput');
       if (input) setTimeout(function () { input.focus(); }, 60);
     }
@@ -3199,9 +3206,26 @@
       } else {
         currentAuthToken = loadStoredAuthToken();
         if (!currentAuthToken) {
-          streamText(document.getElementById('headerSubtitle'), 'Sign in required');
-          setSyncStatus('syncing', 'Sign in');
-          openAuthGate('');
+          streamText(document.getElementById('headerSubtitle'), 'Checking access...');
+          setSyncStatus('syncing', 'Checking...');
+          google.script.run
+            .withSuccessHandler(function (cfg) {
+              applyAuthModeUi(cfg ? cfg.otpEnabled : false);
+              if (cfg && cfg.autoSession && cfg.autoSession.token) {
+                saveStoredAuthToken(cfg.autoSession.token);
+                loadData();
+              } else {
+                streamText(document.getElementById('headerSubtitle'), 'Sign in required');
+                setSyncStatus('syncing', 'Sign in');
+                openAuthGate('');
+              }
+            })
+            .withFailureHandler(function () {
+              streamText(document.getElementById('headerSubtitle'), 'Sign in required');
+              setSyncStatus('syncing', 'Sign in');
+              openAuthGate('');
+            })
+            .getAuthConfig();
         } else {
           loadData();
         }

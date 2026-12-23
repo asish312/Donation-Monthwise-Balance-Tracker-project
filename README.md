@@ -125,7 +125,8 @@ Go to **Project Settings → Script Properties → Add script property** and set
 | `DATA_START_ROW` | `2` | First data row below headers (`>= 2`) |
 | `DONOR_TYPES` | `Individual,Organization / Business,Hundi,Anonymous` | Comma-separated donor categories |
 | `ALLOWED_USERS` | `test@gmail.com,test2@gmail.com` | Comma-separated authorized Google account emails (case-insensitive). Unauthorized users see an Access Denied message directing them to the Jai Jagannath Admin Team. |
-| `ENABLE_EMAIL_OTP` | `false` *(default)* or `true` | Optional boolean flag (defaults to `false`). `false` (or unset) = simple one-step email allowlist login (no email sent); set to `true` when you want 6-digit Email OTP verification. |
+| `ENABLE_EMAIL_OTP` | `false` *(default)* or `true` | Optional boolean flag (defaults to `false`). Script owner opens with zero popup automatically; for others, `false` = simple one-step email allowlist login (no email sent) and `true` = 6-digit Email OTP verification. |
+| `OWNER_EMAIL` | `owner@gmail.com` | Optional override for silent owner auto-open (defaults to the Apps Script effective owner automatically). |
 
 </details>
 
