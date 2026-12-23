@@ -7,14 +7,176 @@
 const MAX_DONOR_NAME_LEN = 200;
 const MAX_REMARKS_LEN = 500;
 const LOCK_TIMEOUT_MS = 15000;
+const ADMIN_TEAM_NAME = 'Jai Jagannath Admin Team';
+const ACCESS_DENIED_PREFIX = '[ACCESS_DENIED] ';
+
+/**
+ * Safely reads all Script Properties once per request.
+ * @returns {Object<string, string>}
+ * @private
+ */
+function readScriptProperties_() {
+  return PropertiesService.getScriptProperties().getProperties() || {};
+}
+
+/**
+ * Normalizes an email address for case-insensitive comparison.
+ * @param {string} email Raw email value.
+ * @returns {string}
+ * @private
+ */
+function normalizeEmail_(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+/**
+ * Parses comma-separated emails from ALLOWED_USERS Script Property.
+ * @param {Object<string, string>} props Script properties map.
+ * @returns {Array<string>}
+ * @private
+ */
+function getAllowedUsers_(props) {
+  const raw = props && props.ALLOWED_USERS ? String(props.ALLOWED_USERS) : '';
+  if (!raw.trim()) return [];
+  return raw
+    .split(',')
+    .map(normalizeEmail_)
+    .filter(function (e) { return e.length > 0 && e.indexOf('@') > 0; });
+}
+
+/**
+ * Safely reads an email from a GoogleAppsScript User object without throwing.
+ * @param {GoogleAppsScript.Base.User} userObj User returned by Session.
+ * @returns {string}
+ * @private
+ */
+function safeGetUserEmail_(userObj) {
+  try {
+    return userObj && typeof userObj.getEmail === 'function' ? normalizeEmail_(userObj.getEmail()) : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+/**
+ * Creates a tagged authorization Error so access failures are clearly surfaced.
+ * @param {string} message User-facing denial reason.
+ * @param {string=} email Signed-in email if known.
+ * @returns {Error}
+ * @private
+ */
+function authError_(message, email) {
+  const err = new Error(ACCESS_DENIED_PREFIX + message);
+  err.isAuthError = true;
+  err.userEmail = email || '';
+  return err;
+}
+
+/**
+ * Verifies the active signed-in user against Script Property ALLOWED_USERS.
+ * Fails closed: if ALLOWED_USERS is set, only listed emails are granted access.
+ * If ALLOWED_USERS is unset, only the script owner (active === effective) is permitted.
+ * @param {Object<string, string>=} preloadedProps Optional Script Properties map.
+ * @returns {{email: string, props: Object<string, string>, isOwnerFallback: boolean}}
+ * @private
+ */
+function requireAuthorizedUser_(preloadedProps) {
+  const props = preloadedProps || readScriptProperties_();
+  const allowedUsers = getAllowedUsers_(props);
+  const activeEmail = safeGetUserEmail_(Session.getActiveUser());
+  const effectiveEmail = safeGetUserEmail_(Session.getEffectiveUser());
+
+  if (allowedUsers.length > 0) {
+    if (!activeEmail) {
+      console.warn('requireAuthorizedUser_: Denied request with unverified/empty user email.');
+      throw authError_(
+        'Access is not available because your Google account email could not be verified. Please sign in with an authorized Google account or connect with the ' + ADMIN_TEAM_NAME + '.',
+        ''
+      );
+    }
+    if (allowedUsers.indexOf(activeEmail) === -1) {
+      console.warn('requireAuthorizedUser_: Denied unauthorized user: ' + activeEmail);
+      throw authError_(
+        'Access is not available for ' + activeEmail + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
+        activeEmail
+      );
+    }
+    return { email: activeEmail, props: props, isOwnerFallback: false };
+  }
+
+  // ALLOWED_USERS not configured yet: fail closed for everyone except the script owner
+  if (activeEmail && effectiveEmail && activeEmail === effectiveEmail) {
+    console.warn('requireAuthorizedUser_: ALLOWED_USERS is not configured. Allowing script owner (' + activeEmail + '). Set ALLOWED_USERS in Project Settings > Script Properties.');
+    return { email: activeEmail, props: props, isOwnerFallback: true };
+  }
+
+  console.warn('requireAuthorizedUser_: Denied request because ALLOWED_USERS is not configured and caller is not script owner.');
+  throw authError_(
+    'Access is not available for this account. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
+    activeEmail
+  );
+}
+
+/**
+ * Builds a clean, accessible, senior-friendly Access Denied HTML page.
+ * @param {string} rawMessage Denial explanation.
+ * @param {string=} userEmail Signed-in email if available.
+ * @returns {string} HTML string.
+ * @private
+ */
+function buildAccessDeniedHtml_(rawMessage, userEmail) {
+  const cleanMsg = String(rawMessage || '').replace(ACCESS_DENIED_PREFIX, '').trim() ||
+    ('Access is not available. Please connect with the ' + ADMIN_TEAM_NAME + '.');
+  const emailBadge = userEmail
+    ? '<p class="acct">Signed in as: <strong>' + escapeXml_(userEmail) + '</strong></p>'
+    : '';
+
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>Access Restricted — Donation &amp; Balance Tracker</title>' +
+    '<style>' +
+      'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#090e1a;color:#f8fafc;box-sizing:border-box;}' +
+      '*{box-sizing:border-box;}' +
+      '.card{max-width:480px;width:100%;background:#111827;border:1.5px solid #475569;border-radius:18px;padding:28px 24px;text-align:center;' +
+      'box-shadow:0 12px 32px rgba(0,0,0,0.45);}' +
+      '.icon{width:56px;height:56px;margin:0 auto 14px;border-radius:14px;background:rgba(239,68,68,0.18);border:1.5px solid #f87171;' +
+      'color:#fca5a5;display:grid;place-items:center;}' +
+      'h1{font-size:22px;margin:0 0 10px;line-height:1.25;}' +
+      '.msg{font-size:16px;line-height:1.55;color:#e2e8f0;margin:0 0 14px;}' +
+      '.acct{font-size:14px;color:#cbd5e1;background:#1e293b;border:1px solid #475569;border-radius:10px;padding:9px 12px;margin:0 0 16px;word-break:break-word;}' +
+      '.actions{display:flex;flex-direction:column;gap:10px;margin-top:8px;}' +
+      'a.btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 16px;border-radius:10px;' +
+      'font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;border:none;font-family:inherit;}' +
+      '.btn-primary{background:linear-gradient(135deg,#3730a3,#4338ca);color:#ffffff;}' +
+      '.btn-ghost{background:#1e293b;color:#f8fafc;border:1.5px solid #475569;}' +
+      '.foot{margin-top:16px;font-size:13px;color:#94a3b8;}' +
+    '</style></head><body>' +
+    '<main class="card" role="alert">' +
+      '<div class="icon" aria-hidden="true">' +
+        '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
+        '</svg>' +
+      '</div>' +
+      '<h1>Access Restricted</h1>' +
+      '<p class="msg">' + escapeXml_(cleanMsg) + '</p>' +
+      emailBadge +
+      '<div class="actions">' +
+        '<a class="btn btn-primary" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener noreferrer">Switch Google Account</a>' +
+        '<button type="button" class="btn btn-ghost" onclick="window.location.reload()">Try Again</button>' +
+      '</div>' +
+      '<p class="foot">' + escapeXml_(ADMIN_TEAM_NAME) + ' &bull; Donation &amp; Balance Tracker</p>' +
+    '</main></body></html>';
+}
 
 /**
  * Reads all application configuration from Project Settings (Script Properties).
+ * @param {Object<string, string>=} preloadedProps Optional preloaded Script Properties map.
  * @returns {Object} Validated configuration object.
  * @private
  */
-function getConfig_() {
-  const props = PropertiesService.getScriptProperties().getProperties();
+function getConfig_(preloadedProps) {
+  const props = preloadedProps || readScriptProperties_();
   const required = [
     'SPREADSHEET_ID',
     'SHEET_ENTRIES',
@@ -99,23 +261,29 @@ function sanitizeCellText_(text) {
 }
 
 /**
- * Serves the responsive Donation & Balance Tracker web app.
+ * Serves the responsive Donation & Balance Tracker web app after verifying email allowlist access.
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
 function doGet() {
   try {
-    console.log('doGet: Serving Donation & Balance Tracker web app.');
+    const auth = requireAuthorizedUser_();
+    console.log('doGet: Access granted for ' + auth.email + '. Serving Donation & Balance Tracker web app.');
     return HtmlService.createHtmlOutputFromFile('Index')
       .setTitle('Donation & Balance Tracker')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
+    if (err && err.isAuthError) {
+      return HtmlService.createHtmlOutput(buildAccessDeniedHtml_(err.message, err.userEmail))
+        .setTitle('Access Restricted — Donation & Balance Tracker')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    }
     console.error('doGet failed: ' + (err && err.stack ? err.stack : err));
     return HtmlService.createHtmlOutput(
-      '<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;">' +
+      '<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;background:#090e1a;color:#f8fafc;">' +
       '<h2>Unable to load Donation &amp; Balance Tracker</h2>' +
-      '<p>Please check the Apps Script Execution log for details.</p>' +
+      '<p>A temporary issue occurred while opening the tracker. Please try again shortly or contact the ' + escapeXml_(ADMIN_TEAM_NAME) + '.</p>' +
       '</body></html>'
-    ).setTitle('Application Error');
+    ).setTitle('Application Error').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
 }
 
@@ -193,132 +361,238 @@ function buildAppData_(ss, cfg) {
 }
 
 /**
- * Fetches all donation entries and computed views/analytics.
- * @returns {Object} Structured entries, summary KPIs, monthly breakdown, and donor-type breakdown.
+ * Fetches all donation entries and computed views/analytics for an authorized user.
+ * @returns {Object} Structured entries, summary KPIs, monthly breakdown, donor-type breakdown, and currentUser.
  */
 function getAppData() {
   try {
-    const cfg = getConfig_();
+    const auth = requireAuthorizedUser_();
+    const cfg = getConfig_(auth.props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
-    return buildAppData_(ss, cfg);
+    const payload = buildAppData_(ss, cfg);
+    payload.currentUser = auth.email;
+    return payload;
   } catch (err) {
+    if (err && err.isAuthError) {
+      throw new Error(err.message);
+    }
     console.error('getAppData failed: ' + (err && err.stack ? err.stack : err));
     throw new Error(err && err.message ? err.message : 'Failed to load tracker data.');
   }
 }
 
 /**
- * Generates a formatted PDF monthly summary statement for the selected Donation View month and donor type.
+ * Generates a formatted PDF monthly/daily summary statement for the selected Donation View filter.
  * @param {string} monthKey 'ALL' or 'YYYY-MM'
  * @param {string} donorType 'ALL' or specific donor type
+ * @param {string=} dateFilter Optional 'ALL' or 'YYYY-MM-DD' for daily statements
  * @returns {{filename: string, base64: string}} Base64-encoded PDF file payload
  */
-function exportDonationViewPdf(monthKey, donorType) {
+function exportDonationViewPdf(monthKey, donorType, dateFilter) {
   try {
+    const auth = requireAuthorizedUser_();
     const selectedMonth = String(monthKey || 'ALL').trim();
     const selectedType = String(donorType || 'ALL').trim();
-    const cfg = getConfig_();
+    const selectedDate = String(dateFilter || '').trim();
+    const hasDateFilter = Boolean(selectedDate && selectedDate !== 'ALL');
+
+    if (hasDateFilter && !isValidIsoDate_(selectedDate)) {
+      throw validationError_('Please select a valid date (YYYY-MM-DD) for PDF export.');
+    }
+
+    const cfg = getConfig_(auth.props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const result = readDonationEntries_(ss, cfg);
 
+    if (selectedMonth !== 'ALL' && !/^\d{4}-\d{2}$/.test(selectedMonth)) {
+      throw validationError_('Please select a valid month (YYYY-MM) for PDF export.');
+    }
+
     const filtered = result.entries.filter(function (e) {
-      if (selectedMonth !== 'ALL' && (!e.date || e.date.slice(0, 7) !== selectedMonth)) {
+      if (hasDateFilter) {
+        if (e.date !== selectedDate) return false;
+      } else if (selectedMonth !== 'ALL' && (!e.date || e.date.slice(0, 7) !== selectedMonth)) {
         return false;
       }
       if (selectedType !== 'ALL' && e.donorType !== selectedType) {
         return false;
       }
       return true;
+    }).sort(function (a, b) {
+      const da = a.date || '';
+      const db = b.date || '';
+      if (da !== db) return da < db ? -1 : 1;
+      return (a.slNo || 0) - (b.slNo || 0);
     });
 
     if (filtered.length === 0) {
-      throw validationError_('No donations match the selected month and donor type.');
+      throw validationError_('No donations match the selected date/month and donor type.');
     }
 
     let totalCash = 0;
     let totalBank = 0;
     let totalAll = 0;
+    const typeTotalsMap = {};
 
     const tableRowsHtml = filtered.map(function (e, idx) {
       totalCash += e.cash;
       totalBank += e.bank;
       totalAll += e.total;
+      const tKey = e.donorType || 'Other';
+      if (!typeTotalsMap[tKey]) {
+        typeTotalsMap[tKey] = { type: tKey, count: 0, cash: 0, bank: 0, total: 0 };
+      }
+      typeTotalsMap[tKey].count += 1;
+      typeTotalsMap[tKey].cash += e.cash;
+      typeTotalsMap[tKey].bank += e.bank;
+      typeTotalsMap[tKey].total += e.total;
+
       const rowBg = idx % 2 === 1 ? 'background:#f8fafc;' : '';
+      const cashCell = e.cash > 0 ? formatNumberServer_(e.cash) : '&mdash;';
+      const bankCell = e.bank > 0 ? formatNumberServer_(e.bank) : '&mdash;';
+      const remarksText = e.remarks ? escapeXml_(e.remarks) : '&mdash;';
       return '<tr style="' + rowBg + '">' +
-        '<td class="center">' + (idx + 1) + '</td>' +
-        '<td>' + escapeXml_(e.date || '') + '</td>' +
+        '<td class="center muted">' + (idx + 1) + '</td>' +
+        '<td class="nowrap">' + escapeXml_(e.date || '&mdash;') + '</td>' +
         '<td>' + escapeXml_(e.donorName) + '</td>' +
-        '<td>' + escapeXml_(e.donorType) + '</td>' +
-        '<td class="num">' + formatNumberServer_(e.cash) + '</td>' +
-        '<td class="num">' + formatNumberServer_(e.bank) + '</td>' +
-        '<td class="num bold">' + formatNumberServer_(e.total) + '</td>' +
-        '<td>' + escapeXml_(e.remarks || '') + '</td>' +
+        '<td>' + escapeXml_(tKey) + '</td>' +
+        '<td class="num nowrap">' + cashCell + '</td>' +
+        '<td class="num nowrap">' + bankCell + '</td>' +
+        '<td class="num bold nowrap">' + formatNumberServer_(e.total) + '</td>' +
+        '<td class="small">' + remarksText + '</td>' +
       '</tr>';
     }).join('');
 
-    const monthLabel = selectedMonth === 'ALL' ? 'All Months' : formatMonthLabel_(selectedMonth);
+    const avgGift = filtered.length > 0 ? Math.round(totalAll / filtered.length) : 0;
+    const cashPct = totalAll > 0 ? ((totalCash / totalAll) * 100).toFixed(1) : '0.0';
+    const bankPct = totalAll > 0 ? ((totalBank / totalAll) * 100).toFixed(1) : '0.0';
+
+    let typeSummaryHtml = '';
+    const typeKeys = Object.keys(typeTotalsMap).sort(function (a, b) {
+      return typeTotalsMap[b].total - typeTotalsMap[a].total;
+    });
+    if (selectedType === 'ALL' && typeKeys.length > 1) {
+      const tRows = typeKeys.map(function (k) {
+        const t = typeTotalsMap[k];
+        const share = totalAll > 0 ? ((t.total / totalAll) * 100).toFixed(1) : '0.0';
+        return '<tr>' +
+          '<td>' + escapeXml_(t.type) + '</td>' +
+          '<td class="num">' + t.count + '</td>' +
+          '<td class="num nowrap">' + (t.cash > 0 ? formatNumberServer_(t.cash) : '&mdash;') + '</td>' +
+          '<td class="num nowrap">' + (t.bank > 0 ? formatNumberServer_(t.bank) : '&mdash;') + '</td>' +
+          '<td class="num bold nowrap">' + formatRsServer_(t.total) + '</td>' +
+          '<td class="num">' + share + '%</td>' +
+        '</tr>';
+      }).join('');
+      typeSummaryHtml =
+        '<div class="section-label">Summary by Donor Type</div>' +
+        '<table class="summary-table">' +
+          '<thead><tr>' +
+            '<th style="width:32%;">Donor Type</th>' +
+            '<th class="num" style="width:10%;">Count</th>' +
+            '<th class="num" style="width:14%;">Cash</th>' +
+            '<th class="num" style="width:16%;">Bank / UPI</th>' +
+            '<th class="num" style="width:18%;">Total</th>' +
+            '<th class="num" style="width:10%;">Share</th>' +
+          '</tr></thead>' +
+          '<tbody>' + tRows + '</tbody>' +
+        '</table>';
+    }
+
+    const reportHeading = hasDateFilter ? 'Daily Donation Statement' : 'Monthly Donation Statement';
+    const monthLabel = hasDateFilter
+      ? selectedDate
+      : (selectedMonth === 'ALL' ? 'All Months' : formatMonthLabel_(selectedMonth));
     const typeLabel = selectedType === 'ALL' ? 'All Donor Types' : selectedType;
     const generatedDate = Utilities.formatDate(new Date(), result.tz, 'yyyy-MM-dd');
 
     const html =
       '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
-      '@page { size: A4 portrait; margin: 14mm 12mm; }' +
-      'body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 10px; }' +
-      '.header { border-bottom: 2px solid #1e293b; padding-bottom: 8px; margin-bottom: 12px; }' +
-      '.header h1 { font-size: 16px; margin: 0 0 4px 0; color: #0f172a; }' +
-      '.meta { font-size: 10px; color: #475569; margin: 0; }' +
-      '.kpi-table { width: 100%; border-collapse: separate; border-spacing: 6px 0; margin: 0 -6px 14px -6px; table-layout: fixed; }' +
-      '.kpi-cell { border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; background: #f8fafc; vertical-align: top; }' +
-      '.kpi-cell.highlight { background: #eef2ff; border-color: #a5b4fc; }' +
-      '.kpi-label { font-size: 8.5px; text-transform: uppercase; color: #475569; font-weight: bold; margin-bottom: 3px; }' +
-      '.kpi-val { font-size: 13px; font-weight: bold; color: #0f172a; }' +
-      '.kpi-cell.highlight .kpi-val { color: #3730a3; }' +
-      '.data-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5px; }' +
+      '@page { size: A4 portrait; margin: 10mm 10mm 11mm 10mm; }' +
+      'body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 8.5px; line-height: 1.28; }' +
+      '.header { border-bottom: 1.8px solid #1e293b; padding-bottom: 5px; margin-bottom: 8px; }' +
+      '.header-tbl { width: 100%; border-collapse: collapse; }' +
+      '.header-tbl td { border: none; padding: 0; vertical-align: bottom; }' +
+      '.header h1 { font-size: 13.5px; margin: 0 0 2px 0; color: #0f172a; letter-spacing: 0.01em; }' +
+      '.meta { font-size: 8.2px; color: #475569; margin: 0; }' +
+      '.right { text-align: right; }' +
+      '.kpi-table { width: 100%; border-collapse: separate; border-spacing: 4px 0; margin: 0 -4px 8px -4px; table-layout: fixed; page-break-inside: avoid; }' +
+      '.kpi-cell { border: 1px solid #cbd5e1; border-top: 2.5px solid #475569; border-radius: 3px; padding: 5px 7px; background: #f8fafc; vertical-align: top; }' +
+      '.kpi-cell.highlight { background: #eef2ff; border-color: #a5b4fc; border-top-color: #3730a3; }' +
+      '.kpi-cell.cash { border-top-color: #047857; }' +
+      '.kpi-cell.bank { border-top-color: #0369a1; }' +
+      '.kpi-cell.donors { border-top-color: #b45309; }' +
+      '.kpi-label { font-size: 7.2px; text-transform: uppercase; color: #475569; font-weight: bold; margin-bottom: 1px; }' +
+      '.kpi-val { font-size: 11px; font-weight: bold; color: #0f172a; }' +
+      '.kpi-cell.highlight .kpi-val { color: #312e81; }' +
+      '.kpi-sub { font-size: 7.1px; color: #64748b; margin-top: 1px; }' +
+      '.data-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.2px; }' +
       '.data-table thead { display: table-header-group; }' +
-      '.data-table th, .data-table td { border: 1px solid #cbd5e1; padding: 6px 5px; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }' +
-      '.data-table th { background: #1e293b; color: #ffffff; font-size: 8.5px; text-transform: uppercase; text-align: left; font-weight: bold; }' +
+      '.data-table th, .data-table td { border: 0.75px solid #cbd5e1; padding: 3.5px 4px; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }' +
+      '.data-table th { background: #1e293b; color: #ffffff; font-size: 7.3px; text-transform: uppercase; text-align: left; font-weight: bold; letter-spacing: 0.02em; }' +
       '.data-table th.num, .data-table td.num { text-align: right; }' +
       '.data-table th.center, .data-table td.center { text-align: center; }' +
       '.data-table tr { page-break-inside: avoid; break-inside: avoid; }' +
+      '.nowrap { white-space: nowrap; }' +
+      '.muted { color: #64748b; }' +
+      '.small { font-size: 7.6px; color: #334155; }' +
       '.bold { font-weight: bold; }' +
-      '.total-row td { background: #e2e8f0; font-weight: bold; border-top: 2px solid #475569; font-size: 10px; }' +
+      '.total-row td { background: #e2e8f0; font-weight: bold; border-top: 1.6px solid #334155; font-size: 8.5px; padding: 4px 4px; }' +
+      '.section-label { font-size: 8px; font-weight: bold; text-transform: uppercase; color: #1e293b; margin: 9px 0 3px 0; letter-spacing: 0.04em; page-break-after: avoid; }' +
+      '.summary-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8px; page-break-inside: avoid; }' +
+      '.summary-table th, .summary-table td { border: 0.75px solid #cbd5e1; padding: 3px 5px; }' +
+      '.summary-table th { background: #f1f5f9; color: #1e293b; font-size: 7.2px; text-transform: uppercase; text-align: left; }' +
+      '.summary-table th.num, .summary-table td.num { text-align: right; }' +
+      '.footer { margin-top: 8px; padding-top: 4px; border-top: 0.75px solid #cbd5e1; font-size: 7.2px; color: #64748b; }' +
+      '.footer-tbl { width: 100%; border-collapse: collapse; }' +
+      '.footer-tbl td { border: none; padding: 0; }' +
       '</style></head><body>' +
       '<div class="header">' +
-        '<h1>Monthly Donation Summary</h1>' +
-        '<p class="meta">Period: <strong>' + escapeXml_(monthLabel) + '</strong> &nbsp;|&nbsp; Donor Type: <strong>' + escapeXml_(typeLabel) + '</strong> &nbsp;|&nbsp; Generated: ' + escapeXml_(generatedDate) + '</p>' +
+        '<table class="header-tbl"><tr>' +
+          '<td><h1>' + escapeXml_(reportHeading) + '</h1>' +
+          '<p class="meta">Period: <strong>' + escapeXml_(monthLabel) + '</strong> &nbsp;|&nbsp; Donor Type: <strong>' + escapeXml_(typeLabel) + '</strong></p></td>' +
+          '<td class="right meta">Generated: <strong>' + escapeXml_(generatedDate) + '</strong><br>' + filtered.length + ' record' + (filtered.length === 1 ? '' : 's') + ' &bull; A4 Compact</td>' +
+        '</tr></table>' +
       '</div>' +
       '<table class="kpi-table"><tr>' +
-        '<td class="kpi-cell highlight"><div class="kpi-label">Total Received</div><div class="kpi-val">' + formatRsServer_(totalAll) + '</div></td>' +
-        '<td class="kpi-cell"><div class="kpi-label">Cash</div><div class="kpi-val">' + formatRsServer_(totalCash) + '</div></td>' +
-        '<td class="kpi-cell"><div class="kpi-label">Bank / UPI</div><div class="kpi-val">' + formatRsServer_(totalBank) + '</div></td>' +
-        '<td class="kpi-cell"><div class="kpi-label">Total Donors</div><div class="kpi-val">' + filtered.length + '</div></td>' +
+        '<td class="kpi-cell highlight"><div class="kpi-label">Total Received</div><div class="kpi-val">' + formatRsServer_(totalAll) + '</div><div class="kpi-sub">Combined total</div></td>' +
+        '<td class="kpi-cell cash"><div class="kpi-label">Cash</div><div class="kpi-val">' + formatRsServer_(totalCash) + '</div><div class="kpi-sub">' + cashPct + '% share</div></td>' +
+        '<td class="kpi-cell bank"><div class="kpi-label">Bank / UPI</div><div class="kpi-val">' + formatRsServer_(totalBank) + '</div><div class="kpi-sub">' + bankPct + '% share</div></td>' +
+        '<td class="kpi-cell donors"><div class="kpi-label">Donors</div><div class="kpi-val">' + filtered.length + '</div><div class="kpi-sub">Avg: ' + formatRsServer_(avgGift) + '</div></td>' +
       '</tr></table>' +
       '<table class="data-table">' +
         '<thead><tr>' +
-          '<th class="center" style="width:5%;">Sl</th>' +
-          '<th style="width:11%;">Date</th>' +
-          '<th style="width:26%;">Donor Name &amp; Address</th>' +
+          '<th class="center" style="width:4%;">Sl</th>' +
+          '<th style="width:10%;">Date</th>' +
+          '<th style="width:31%;">Donor Name &amp; Address</th>' +
           '<th style="width:12%;">Type</th>' +
-          '<th class="num" style="width:10%;">Cash</th>' +
-          '<th class="num" style="width:11%;">Bank/UPI</th>' +
-          '<th class="num" style="width:11%;">Total</th>' +
+          '<th class="num" style="width:9%;">Cash</th>' +
+          '<th class="num" style="width:10%;">Bank/UPI</th>' +
+          '<th class="num" style="width:10%;">Total</th>' +
           '<th style="width:14%;">Remarks</th>' +
         '</tr></thead>' +
         '<tbody>' +
           tableRowsHtml +
           '<tr class="total-row">' +
-            '<td colspan="4">TOTAL RECEIVED (' + filtered.length + ' records)</td>' +
-            '<td class="num">' + formatRsServer_(totalCash) + '</td>' +
-            '<td class="num">' + formatRsServer_(totalBank) + '</td>' +
-            '<td class="num">' + formatRsServer_(totalAll) + '</td>' +
+            '<td colspan="4">TOTAL (' + filtered.length + ' record' + (filtered.length === 1 ? '' : 's') + ')</td>' +
+            '<td class="num nowrap">' + formatRsServer_(totalCash) + '</td>' +
+            '<td class="num nowrap">' + formatRsServer_(totalBank) + '</td>' +
+            '<td class="num nowrap">' + formatRsServer_(totalAll) + '</td>' +
             '<td></td>' +
           '</tr>' +
         '</tbody>' +
       '</table>' +
+      typeSummaryHtml +
+      '<div class="footer">' +
+        '<table class="footer-tbl"><tr>' +
+          '<td>' + escapeXml_(ADMIN_TEAM_NAME) + ' &bull; Donation &amp; Balance Tracker</td>' +
+          '<td class="right">Compact A4 Statement &bull; Amounts in INR (Rs.)</td>' +
+        '</tr></table>' +
+      '</div>' +
       '</body></html>';
 
-    const safeMonthPart = (selectedMonth === 'ALL' ? 'All_Months' : selectedMonth).replace(/[^a-zA-Z0-9_-]/g, '');
-    const filename = 'Donation_Summary_' + (safeMonthPart || 'Report') + '.pdf';
+    const safePeriodPart = (hasDateFilter ? selectedDate : (selectedMonth === 'ALL' ? 'All_Months' : selectedMonth)).replace(/[^a-zA-Z0-9_-]/g, '');
+    const filename = 'Donation_Summary_' + (safePeriodPart || 'Report') + '.pdf';
     const pdfBlob = Utilities.newBlob(html, 'text/html', 'summary.html').getAs('application/pdf');
     pdfBlob.setName(filename);
 
@@ -345,7 +619,8 @@ function exportDonationViewPdf(monthKey, donorType) {
 function addDonation(payload) {
   let lock = null;
   try {
-    const cfg = getConfig_();
+    const auth = requireAuthorizedUser_();
+    const cfg = getConfig_(auth.props);
     const clean = validatePayload_(payload, cfg.donorTypes);
     lock = acquireScriptLock_();
 
@@ -375,7 +650,8 @@ function addDonation(payload) {
 function updateDonation(payload) {
   let lock = null;
   try {
-    const cfg = getConfig_();
+    const auth = requireAuthorizedUser_();
+    const cfg = getConfig_(auth.props);
     const rowNumber = Number(payload && payload.rowNumber);
     if (!Number.isInteger(rowNumber) || rowNumber < cfg.dataStartRow) {
       throw validationError_('Invalid row number for update.');
@@ -440,7 +716,8 @@ function updateDonation(payload) {
 function deleteDonation(rowNumber, expectedSlNo) {
   let lock = null;
   try {
-    const cfg = getConfig_();
+    const auth = requireAuthorizedUser_();
+    const cfg = getConfig_(auth.props);
     const targetRow = Number(rowNumber);
     if (!Number.isInteger(targetRow) || targetRow < cfg.dataStartRow) {
       throw validationError_('Invalid row number for deletion.');
@@ -503,7 +780,7 @@ function escapeXml_(str) {
  * @private
  */
 function formatRsServer_(num) {
-  return 'Rs. ' + Number(num || 0).toLocaleString('en-IN');
+  return 'Rs. ' + Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 /**
@@ -511,7 +788,7 @@ function formatRsServer_(num) {
  * @private
  */
 function formatNumberServer_(num) {
-  return Number(num || 0).toLocaleString('en-IN');
+  return Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 /**

@@ -37,6 +37,7 @@
       --ghost-hover: #e2e8f0;
       --skeleton-mid: #e2e8f0;
       --chart-border: #ffffff;
+      --chart-grid: rgba(100, 116, 139, 0.22);
       --shadow: 0 2px 10px rgba(2, 6, 23, 0.08);
       --shadow-hover: 0 10px 24px rgba(2, 6, 23, 0.14);
       --radius: 14px;
@@ -73,6 +74,7 @@
       --ghost-hover: #334155;
       --skeleton-mid: #1e293b;
       --chart-border: #111827;
+      --chart-grid: rgba(148, 163, 184, 0.22);
       --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
       --shadow-hover: 0 10px 24px rgba(0, 0, 0, 0.55);
     }
@@ -750,11 +752,9 @@
       appearance: none;
     }
     .select {
-      background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%);
-      background-position: calc(100% - 16px) calc(50% - 2px), calc(100% - 11px) calc(50% - 2px);
-      background-size: 5px 5px, 5px 5px;
-      background-repeat: no-repeat;
-      padding-right: 34px;
+      -webkit-appearance: auto;
+      appearance: auto;
+      padding-right: 12px;
     }
     .textarea {
       min-height: 76px;
@@ -963,6 +963,49 @@
     }
 
     /* Analytics Charts & Tables */
+    .analytics-toolbar {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .analytics-scope-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .analytics-scope-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 220px;
+      min-width: 0;
+    }
+    .analytics-scope-label {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .analytics-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .analytics-scope-hint {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
     .charts-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -974,16 +1017,358 @@
       border: 1.5px solid var(--border);
       border-radius: 12px;
       padding: 14px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .chart-card.chart-wide {
+      grid-column: 1 / -1;
+    }
+    .chart-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .chart-card-titles {
+      min-width: 0;
+      flex: 1 1 160px;
     }
     .chart-card h3 {
       font-size: 15px;
-      margin: 0 0 10px;
+      margin: 0;
       color: var(--text);
+      line-height: 1.3;
+    }
+    .chart-card-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 2px 0 0;
+      font-weight: 600;
+    }
+    .chart-card-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn-xs {
+      padding: 5px 10px;
+      font-size: 12px;
+      min-height: 36px;
+      border-radius: 8px;
+      font-weight: 700;
     }
     .chart-box {
       position: relative;
       width: 100%;
-      height: 250px;
+      height: 260px;
+    }
+    .chart-box.chart-box-tall {
+      height: 290px;
+    }
+    .chart-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      background: var(--surface-alt);
+      border-radius: 8px;
+    }
+
+    /* Segmented Toggle (Monthly / Daily) */
+    .segmented-toggle {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.18s ease, color 0.18s ease;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 1px 4px rgba(2, 6, 23, 0.12);
+      border: 1px solid var(--border);
+    }
+
+    .daily-date-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      min-width: 0;
+    }
+    .daily-date-row .input {
+      flex: 1 1 auto;
+    }
+
+    /* Print Options Modal */
+    .print-opt-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .print-opt-label {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .print-check-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .print-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .print-check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #3730a3;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .print-warning {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1.5px solid #d97706;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    /* Dedicated Magazine Print Output Container (hidden on screen) */
+    #printReportRoot {
+      display: none;
+    }
+    .print-report {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      padding: 0;
+      margin: 0;
+    }
+    .print-report.grayscale {
+      filter: grayscale(100%);
+    }
+    .print-header {
+      border-bottom: 2px solid #1e293b;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .print-header-left h1 {
+      font-size: 16px;
+      margin: 0 0 2px 0;
+      color: #0f172a;
+      font-weight: 800;
+    }
+    .print-header-left p {
+      margin: 0;
+      font-size: 10px;
+      color: #475569;
+      font-weight: 600;
+    }
+    .print-header-right {
+      text-align: right;
+      font-size: 9.5px;
+      color: #475569;
+      line-height: 1.35;
+    }
+    .print-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-kpi-box {
+      border: 1px solid #cbd5e1;
+      border-top: 2.5px solid #3730a3;
+      border-radius: 4px;
+      padding: 5px 8px;
+      background: #f8fafc;
+    }
+    .print-kpi-box.emerald { border-top-color: #047857; }
+    .print-kpi-box.sky { border-top-color: #0369a1; }
+    .print-kpi-box.amber { border-top-color: #b45309; }
+    .print-kpi-label {
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+      font-weight: 800;
+      margin-bottom: 1px;
+    }
+    .print-kpi-val {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .print-kpi-sub {
+      font-size: 8px;
+      color: #64748b;
+      margin-top: 1px;
+    }
+    .print-charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .print-charts-grid.single-col {
+      grid-template-columns: 1fr;
+    }
+    .print-chart-item {
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 4px;
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-chart-item.wide {
+      grid-column: 1 / -1;
+    }
+    .print-chart-item img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 210px;
+      object-fit: contain;
+    }
+    .print-chart-item.wide img {
+      max-height: 230px;
+    }
+    .print-chart-item.single-focus img {
+      max-height: 490px;
+    }
+    .print-section-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #1e293b;
+      margin: 8px 0 4px 0;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 2px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .print-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.6px;
+      margin-bottom: 8px;
+      min-width: 0;
+    }
+    .print-table thead { display: table-header-group; }
+    .print-table th, .print-table td {
+      border: 0.75px solid #cbd5e1;
+      padding: 3.5px 5px;
+      color: #0f172a;
+      background: #ffffff;
+    }
+    .print-table th {
+      background: #1e293b;
+      color: #ffffff;
+      font-size: 7.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-align: left;
+    }
+    .print-table th.num, .print-table td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .print-table tbody tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .print-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .print-table tr.total-row td {
+      background: #e2e8f0;
+      font-weight: 800;
+      border-top: 1.5px solid #475569;
+    }
+    .print-footer {
+      margin-top: 8px;
+      padding-top: 4px;
+      border-top: 0.75px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8px;
+      color: #64748b;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body.printing-magazine > *:not(#printReportRoot) {
+        display: none !important;
+      }
+      body.printing-magazine > #printReportRoot {
+        display: block !important;
+      }
+      .app-header,
+      .mobile-nav,
+      .fab-add,
+      .modal-backdrop,
+      .toast,
+      aside[role="note"] {
+        display: none !important;
+      }
     }
     .table-wrap {
       overflow-x: auto;
@@ -1025,9 +1410,140 @@
     }
     .bar-fill {
       height: 100%;
-      background: linear-gradient(90deg, #3730a3, #6366f1);
+      background: linear-gradient(90deg, #059669, #4f46e5);
       border-radius: 999px;
       transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Top Progress Bar & Network Banner */
+    .top-loading-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3.5px;
+      z-index: 70;
+      background: transparent;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .top-loading-bar.active {
+      opacity: 1;
+    }
+    .top-loading-bar::after {
+      content: '';
+      display: block;
+      width: 42%;
+      height: 100%;
+      background: linear-gradient(90deg, #4338ca, #38bdf8, #34d399);
+      border-radius: 999px;
+      animation: loadingSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes loadingSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(350%); }
+    }
+    .network-banner {
+      display: none;
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-bottom: 1.5px solid #d97706;
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .network-banner.visible { display: block; }
+
+    /* Loading Skeletons & Branded Access Denied Card */
+    .loading-state-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    .loading-spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    .loading-state-text strong {
+      display: block;
+      font-size: 15px;
+      color: var(--text);
+    }
+    .loading-state-text span {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .skeleton-entry {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-left: 5px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .skeleton-line {
+      height: 14px;
+      border-radius: 6px;
+      background-image: linear-gradient(90deg, var(--surface-alt) 25%, var(--skeleton-mid) 50%, var(--surface-alt) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite linear;
+    }
+    .skeleton-line.w-60 { width: 60%; height: 18px; }
+    .skeleton-line.w-40 { width: 40%; }
+    .skeleton-line.w-85 { width: 85%; }
+    .access-denied-card {
+      max-width: 520px;
+      margin: 24px auto;
+      background: var(--surface);
+      border: 1.5px solid var(--danger-border);
+      border-radius: 18px;
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: var(--shadow-hover);
+    }
+    .access-denied-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: var(--danger-soft);
+      border: 1.5px solid var(--danger-border);
+      color: var(--danger);
+      display: grid;
+      place-items: center;
+      margin: 0 auto 14px;
+    }
+    .access-denied-card h2 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      color: var(--text);
+    }
+    .access-denied-card p {
+      margin: 0 0 16px;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+    .access-denied-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
     }
 
     /* Skeleton Loader */
@@ -1205,7 +1721,7 @@
     /* Toast & Empty */
     .toast {
       position: fixed;
-      top: 72px;
+      bottom: calc(82px + env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       z-index: 60;
@@ -1245,6 +1761,9 @@
       .filter-drawer-actions {
         grid-column: 1 / -1;
       }
+      .print-check-grid {
+        grid-template-columns: 1fr 1fr;
+      }
     }
 
     @media (min-width: 768px) {
@@ -1252,9 +1771,16 @@
       .desktop-nav { display: inline-flex; }
       .mobile-nav { display: none; }
       .fab-add { bottom: 24px; right: 24px; }
+      .toast { bottom: 24px; }
       .kpi-grid { grid-template-columns: repeat(4, 1fr); }
       .toolbar-grid { grid-template-columns: 2fr 1fr 1fr; }
-      .charts-grid { grid-template-columns: 1.4fr 1fr; }
+      .charts-grid { grid-template-columns: repeat(2, 1fr); }
+      .analytics-toolbar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
       .entry-actions { display: flex; justify-content: flex-end; }
       .entry-actions .btn { width: auto; min-height: 44px; }
       .modal-backdrop { align-items: center; padding: 16px; }
@@ -1263,6 +1789,9 @@
         border-radius: 16px;
         padding: 20px;
         animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .modal-card.modal-lg {
+        max-width: 620px;
       }
       .modal-footer {
         display: flex;
@@ -1288,36 +1817,15 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
       }
-      .view-back-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .btn-back {
-      background: var(--surface);
-      color: var(--text);
-      border: 1.5px solid var(--border);
-      min-height: 44px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-    }
-    .btn-back:hover { background: var(--ghost-hover); }
-
-    .typewriter-cursor {
+      .typewriter-cursor {
         border-right-color: transparent;
       }
     }
   </style>
 </head>
 <body>
+  <div id="topLoadingBar" class="top-loading-bar" aria-hidden="true"></div>
+  <div id="networkBanner" class="network-banner" role="alert">You appear to be offline. Changes and syncing will resume when your internet connection returns.</div>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
@@ -1429,14 +1937,25 @@
       <div class="list-controls">
         <span class="list-controls-title" id="entriesGroupCount">0 ENTRIES • GROUPED BY MONTH</span>
         <div class="list-controls-btns">
+          <div class="segmented-toggle" role="group" aria-label="Entries grouping">
+            <button type="button" class="seg-btn active" id="entriesGroupMonthBtn" onclick="setEntriesGrouping('month')" aria-pressed="true">Monthly</button>
+            <button type="button" class="seg-btn" id="entriesGroupDayBtn" onclick="setEntriesGrouping('day')" aria-pressed="false">Daily</button>
+          </div>
           <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAllGroups('entriesList', false)">Expand All</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAllGroups('entriesList', true)">Collapse All</button>
         </div>
       </div>
 
-      <div id="entriesList" class="entry-list">
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
+      <div id="entriesList" class="entry-list" aria-busy="true">
+        <div class="loading-state-card" role="status" aria-live="polite">
+          <div class="loading-spinner" aria-hidden="true"></div>
+          <div class="loading-state-text">
+            <strong>Loading donation tracker...</strong>
+            <span>Checking access and fetching the latest records.</span>
+          </div>
+        </div>
+        <div class="skeleton-entry" aria-hidden="true"><div class="skeleton-line w-60"></div><div class="skeleton-line w-40"></div></div>
+        <div class="skeleton-entry" aria-hidden="true"><div class="skeleton-line w-85"></div><div class="skeleton-line w-40"></div></div>
       </div>
     </section>
 
@@ -1444,12 +1963,15 @@
     <section id="tab-view" class="view-section">
       <div class="view-back-bar">
         <button type="button" class="btn-back" onclick="switchTab('entries')" aria-label="Back to Entries">&larr; Back to Entries</button>
-        <span class="list-controls-title">Monthly Statement</span>
+        <div class="segmented-toggle" role="group" aria-label="Statement period mode">
+          <button type="button" class="seg-btn active" id="viewModeMonthBtn" onclick="setViewMode('month')" aria-pressed="true">Monthly</button>
+          <button type="button" class="seg-btn" id="viewModeDayBtn" onclick="setViewMode('day')" aria-pressed="false">Daily</button>
+        </div>
       </div>
-      <div class="collapsible-box collapsed" id="box-view-filters">
-        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-view-filters')">
+      <div class="collapsible-box" id="box-view-filters">
+        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-view-filters')">
           <span class="trigger-left">
-            <span class="trigger-title">Month &amp; Type Filter</span>
+            <span class="trigger-title" id="viewFiltersTitle">Month &amp; Type Filter</span>
           </span>
           <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
         </button>
@@ -1458,6 +1980,10 @@
             <select id="viewMonthSelect" class="select" aria-label="Select month" onchange="renderDonationView()">
               <option value="ALL">All Months</option>
             </select>
+            <div id="viewDateWrap" class="daily-date-row" style="display:none;">
+              <input id="viewDateInput" class="input" type="date" aria-label="Select date" onchange="renderDonationView()">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="setViewDateToday()" title="Jump to today">Today</button>
+            </div>
             <select id="viewTypeSelect" class="select" aria-label="Select donor type" onchange="renderDonationView()">
               <option value="ALL">All Types</option>
             </select>
@@ -1465,8 +1991,8 @@
         </div>
       </div>
 
-      <div class="collapsible-box collapsed" id="box-view-kpis">
-        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-view-kpis')">
+      <div class="collapsible-box" id="box-view-kpis">
+        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-view-kpis')">
           <span class="trigger-left">
             <span class="trigger-title">Filtered KPIs</span>
           </span>
@@ -1478,9 +2004,10 @@
       </div>
 
       <div class="list-controls">
-        <span class="list-controls-title">Statement by Month</span>
+        <span class="list-controls-title" id="viewListTitle">Statement by Month</span>
         <div class="list-controls-btns">
           <button type="button" id="pdfBtn" class="btn btn-info-soft btn-sm" onclick="downloadDonationViewPdf()">Download PDF</button>
+          <button type="button" id="viewCsvBtn" class="btn btn-ghost btn-sm" onclick="downloadDonationViewCsv()">Download CSV</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAllGroups('viewList', false)">Expand All</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAllGroups('viewList', true)">Collapse All</button>
         </div>
@@ -1493,12 +2020,35 @@
     <section id="tab-analytics" class="view-section">
       <div class="view-back-bar">
         <button type="button" class="btn-back" onclick="switchTab('entries')" aria-label="Back to Entries">&larr; Back to Entries</button>
-        <span class="list-controls-title">Analytics &amp; Balance</span>
+        <span class="list-controls-title">Analytics &amp; Magazine Export</span>
       </div>
-      <div class="collapsible-box collapsed" id="box-analytics-kpis">
-        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-kpis')">
+
+      <div class="analytics-toolbar">
+        <div class="analytics-scope-row">
+          <div class="analytics-scope-field">
+            <label for="analyticsScopeSelect" class="analytics-scope-label">Period</label>
+            <select id="analyticsScopeSelect" class="select" aria-label="Analytics period scope" onchange="onAnalyticsScopeChange()">
+              <option value="ALL">Overall (All Months)</option>
+            </select>
+          </div>
+          <span class="analytics-scope-hint" id="analyticsScopeHint">Showing all recorded months</span>
+        </div>
+        <div class="analytics-actions-row">
+          <button type="button" id="analyticsPrintBtn" class="btn btn-primary btn-sm" onclick="openPrintOptionsModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+            </svg>
+            Print for Magazine
+          </button>
+          <button type="button" class="btn btn-info-soft btn-sm" onclick="downloadAllAnalyticsPngs()">Download All PNGs</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="downloadAnalyticsCsv()">Download CSV</button>
+        </div>
+      </div>
+
+      <div class="collapsible-box" id="box-analytics-kpis">
+        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-kpis')">
           <span class="trigger-left">
-            <span class="trigger-title">Overall KPIs</span>
+            <span class="trigger-title" id="analyticsKpiTitle">Overall KPIs</span>
           </span>
           <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
         </button>
@@ -1507,22 +2057,115 @@
         </div>
       </div>
 
-      <div class="collapsible-box collapsed" id="box-analytics-charts">
-        <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-charts')">
+      <div class="collapsible-box" id="box-analytics-charts">
+        <button type="button" class="collapsible-trigger" aria-expanded="true" onclick="toggleBox('box-analytics-charts')">
           <span class="trigger-left">
-            <span class="trigger-title">Visual Graphs</span>
+            <span class="trigger-title">Publication-Ready Graphs</span>
           </span>
           <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="collapsible-body">
           <div class="charts-grid">
-            <div class="chart-card">
-              <h3>Monthly Collections &amp; Cumulative Balance</h3>
-              <div class="chart-box"><canvas id="monthlyChart"></canvas></div>
+            <div class="chart-card chart-wide">
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3 id="trendChartTitle">Monthly Collections &amp; Cumulative Balance</h3>
+                  <p class="chart-card-sub" id="trendChartSub">Stacked Cash &amp; Bank/UPI bars with running balance line</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('trend')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('trend')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box chart-box-tall">
+                <canvas id="monthlyChart"></canvas>
+                <div class="chart-empty" id="trendChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
             </div>
+
             <div class="chart-card">
-              <h3>Donor Type Share</h3>
-              <div class="chart-box"><canvas id="donorTypeChart"></canvas></div>
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3>Donor Type Share</h3>
+                  <p class="chart-card-sub" id="donorTypeChartSub">Contribution share by category</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('donorType')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('donorType')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="donorTypeChart"></canvas>
+                <div class="chart-empty" id="donorTypeChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3>Payment Mode Split</h3>
+                  <p class="chart-card-sub">Cash vs Bank / UPI transparency breakdown</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('paymentMode')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('paymentMode')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="paymentModeChart"></canvas>
+                <div class="chart-empty" id="paymentModeChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3 id="activityChartTitle">Donor Count &amp; Average Contribution</h3>
+                  <p class="chart-card-sub" id="activityChartSub">Tracks community participation vs average gift size</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('activity')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('activity')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="activityChart"></canvas>
+                <div class="chart-empty" id="activityChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3>Cash vs Bank/UPI by Donor Type</h3>
+                  <p class="chart-card-sub">How each donor group prefers to contribute</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('typeMode')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('typeMode')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="typeModeChart"></canvas>
+                <div class="chart-empty" id="typeModeChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
+            </div>
+
+            <div class="chart-card chart-wide">
+              <div class="chart-card-head">
+                <div class="chart-card-titles">
+                  <h3>Contribution Size Distribution</h3>
+                  <p class="chart-card-sub">Number of donations across amount brackets (privacy-safe grassroots reach)</p>
+                </div>
+                <div class="chart-card-actions">
+                  <button type="button" class="btn btn-ghost btn-xs" onclick="downloadSingleChartPng('giftSize')">PNG</button>
+                  <button type="button" class="btn btn-info-soft btn-xs" onclick="printSingleChart('giftSize')">Print</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="giftSizeChart"></canvas>
+                <div class="chart-empty" id="giftSizeChartEmpty" style="display:none;">No donation data for this period.</div>
+              </div>
             </div>
           </div>
         </div>
@@ -1531,7 +2174,7 @@
       <div class="collapsible-box collapsed" id="box-analytics-monthly">
         <button type="button" class="collapsible-trigger" aria-expanded="false" onclick="toggleBox('box-analytics-monthly')">
           <span class="trigger-left">
-            <span class="trigger-title">Monthwise Balance Breakdown</span>
+            <span class="trigger-title" id="analyticsPeriodTableTitle">Monthwise Balance Breakdown</span>
           </span>
           <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
         </button>
@@ -1540,11 +2183,11 @@
             <table>
               <thead>
                 <tr>
-                  <th>Month</th>
+                  <th id="analyticsPeriodColHeader">Month</th>
                   <th class="num">Donors</th>
                   <th class="num">Cash</th>
                   <th class="num">Bank / UPI</th>
-                  <th class="num">Monthly Total</th>
+                  <th class="num">Total</th>
                   <th class="num">Cumulative</th>
                   <th class="num">Share</th>
                 </tr>
@@ -1635,7 +2278,7 @@
         <div class="form-row-2">
           <div class="field">
             <label for="fCash">Cash Donated (Rs.)</label>
-            <input id="fCash" class="input" type="number" inputmode="numeric" min="0" step="1" placeholder="0" oninput="updateTotalPreview()">
+            <input id="fCash" class="input" type="number" inputmode="decimal" min="0" step="any" placeholder="0" oninput="updateTotalPreview()">
             <div class="quick-amounts">
               <button type="button" class="chip-btn" onclick="addQuickAmount('fCash', 100)">+100</button>
               <button type="button" class="chip-btn" onclick="addQuickAmount('fCash', 500)">+500</button>
@@ -1644,7 +2287,7 @@
           </div>
           <div class="field">
             <label for="fBank">Bank / UPI (Rs.)</label>
-            <input id="fBank" class="input" type="number" inputmode="numeric" min="0" step="1" placeholder="0" oninput="updateTotalPreview()">
+            <input id="fBank" class="input" type="number" inputmode="decimal" min="0" step="any" placeholder="0" oninput="updateTotalPreview()">
             <div class="quick-amounts">
               <button type="button" class="chip-btn" onclick="addQuickAmount('fBank', 500)">+500</button>
               <button type="button" class="chip-btn" onclick="addQuickAmount('fBank', 1000)">+1k</button>
@@ -1706,21 +2349,98 @@
     </div>
   </div>
 
+  <!-- PRINT / MAGAZINE OPTIONS MODAL -->
+  <div id="printOptionsModal" class="modal-backdrop" onclick="if(event.target===this) closePrintOptionsModal()">
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="printModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h3 id="printModalTitle">Print / Magazine Report Options</h3>
+        <button type="button" class="modal-close-btn" onclick="closePrintOptionsModal()" aria-label="Close print options">&times;</button>
+      </div>
+      <div class="form-grid">
+        <div id="printPrivacyWarning" class="print-warning" style="display:none;">
+          Privacy Mode is currently ON (numbers appear as Rs. &bull;&bull;&bull;&bull;). Turn off Privacy Mode below or check &ldquo;Include exact amounts&rdquo; so your printed magazine displays real figures.
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="printScopeSelect">Report Period</label>
+            <select id="printScopeSelect" class="select" onchange="onPrintScopeChange()"></select>
+          </div>
+          <div class="field">
+            <label for="printOrientation">Paper Layout</label>
+            <select id="printOrientation" class="select">
+              <option value="portrait">A4 Portrait</option>
+              <option value="landscape">A4 Landscape</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="printReportTitle">Magazine Report Title</label>
+            <input id="printReportTitle" class="input" type="text" placeholder="e.g., Donation &amp; Balance Report">
+          </div>
+          <div class="field">
+            <label for="printReportSubtitle">Subtitle / Issue Note (optional)</label>
+            <input id="printReportSubtitle" class="input" type="text" placeholder="e.g., Issue #14 • Magazine">
+          </div>
+        </div>
+
+        <div class="print-opt-group">
+          <span class="print-opt-label">Sections to Include</span>
+          <div class="print-check-grid">
+            <label class="print-check"><input type="checkbox" id="printIncKpis" checked> Summary KPI Cards</label>
+            <label class="print-check"><input type="checkbox" id="printIncTables" checked> Summary Tables</label>
+            <label class="print-check"><input type="checkbox" id="printColorGrayscale"> Grayscale (B&amp;W print)</label>
+            <label class="print-check" id="printUnmaskWrap" style="display:none;"><input type="checkbox" id="printUnmaskAmounts" checked> Include exact amounts</label>
+          </div>
+        </div>
+
+        <div class="print-opt-group">
+          <span class="print-opt-label">Charts to Publish</span>
+          <div class="print-check-grid">
+            <label class="print-check"><input type="checkbox" id="printChartTrend" checked> <span id="printLabelTrend">Collections &amp; Balance Trend</span></label>
+            <label class="print-check"><input type="checkbox" id="printChartDonorType" checked> Donor Type Share</label>
+            <label class="print-check"><input type="checkbox" id="printChartPaymentMode" checked> Cash vs Bank / UPI Split</label>
+            <label class="print-check"><input type="checkbox" id="printChartActivity" checked> <span id="printLabelActivity">Donor Count &amp; Avg Gift</span></label>
+            <label class="print-check"><input type="checkbox" id="printChartTypeMode" checked> Mode by Donor Type</label>
+            <label class="print-check"><input type="checkbox" id="printChartGiftSize" checked> Gift Size Distribution</label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-left" onclick="downloadSelectedPrintPngs()">Save PNGs</button>
+        <button type="button" class="btn btn-ghost" onclick="closePrintOptionsModal()">&larr; Back</button>
+        <button type="button" id="confirmPrintBtn" class="btn btn-primary" onclick="executeMagazinePrint()">Print / Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEDICATED PRINT OUTPUT -->
+  <div id="printReportRoot" aria-hidden="true"></div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const THEME_STORAGE_KEY = 'dbt_theme';
     const TEXT_SIZE_STORAGE_KEY = 'dbt_text_size';
     const PRIVACY_STORAGE_KEY = 'dbt_privacy';
+    const PRINT_TITLE_STORAGE_KEY = 'dbt_print_title';
+    const PRINT_SUBTITLE_STORAGE_KEY = 'dbt_print_subtitle';
     let appData = null;
     let isPrivacyHidden = false;
     let pendingAction = null;
     let errorRetryCallback = null;
-    let monthlyChartInstance = null;
-    let donorTypeChartInstance = null;
+    let entriesGrouping = 'month';
+    let viewMode = 'month';
+    let analyticsScope = 'ALL';
+    const chartInstances = {};
     let viewMonthInitialized = false;
+    let viewDateInitialized = false;
     let searchDebounceTimer = null;
     let toastHideTimer = null;
+    let printCleanupTimer = null;
     const streamTimers = new WeakMap();
 
     function prefersReducedMotion() {
@@ -1889,21 +2609,105 @@
     initTextSize();
     initPrivacyMode();
 
+    const ACCESS_DENIED_PREFIX = '[ACCESS_DENIED] ';
+    const ADMIN_TEAM_NAME = 'Jai Jagannath Admin Team';
+
+    function setLoadingBar(active) {
+      const bar = document.getElementById('topLoadingBar');
+      if (bar) bar.classList.toggle('active', Boolean(active));
+    }
+
+    function updateNetworkBanner() {
+      const banner = document.getElementById('networkBanner');
+      if (!banner) return;
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      banner.classList.toggle('visible', offline);
+    }
+
+    function isAccessDeniedError(err) {
+      const msg = String((err && err.message) ? err.message : (err || ''));
+      return msg.indexOf(ACCESS_DENIED_PREFIX) !== -1 || /Access is not available/i.test(msg);
+    }
+
+    function formatFriendlyError(err, fallback) {
+      const raw = String((err && err.message) ? err.message : (err || '')).trim();
+      if (!raw) return fallback || 'An unexpected error occurred. Please try again.';
+      if (raw.indexOf(ACCESS_DENIED_PREFIX) !== -1) {
+        return raw.replace(ACCESS_DENIED_PREFIX, '').trim();
+      }
+      if (/Failed to fetch|NetworkError|Load failed|ERR_INTERNET|offline/i.test(raw)) {
+        return 'Your internet connection appears offline or unstable. Please check your connection and tap Try Again.';
+      }
+      if (/timeout|timed out|exceeded maximum execution/i.test(raw)) {
+        return 'The request took too long to respond. Please wait a moment and tap Try Again.';
+      }
+      if (/Another user is currently saving/i.test(raw)) {
+        return raw;
+      }
+      if (/Missing Script Properties/i.test(raw)) {
+        return 'The tracker is not fully configured yet. Please contact the ' + ADMIN_TEAM_NAME + '.';
+      }
+      if (/You do not have permission|Authorization/i.test(raw)) {
+        return 'You do not have permission to complete this action. Please sign in with an authorized account or contact the ' + ADMIN_TEAM_NAME + '.';
+      }
+      return raw;
+    }
+
+    function renderAccessDeniedScreen(message) {
+      const cleanMsg = formatFriendlyError(message, 'Access is not available. Please connect with the ' + ADMIN_TEAM_NAME + '.');
+      const main = document.querySelector('main.container');
+      const desktopNav = document.querySelector('.desktop-nav');
+      const mobileNav = document.querySelector('.mobile-nav');
+      const fab = document.querySelector('.fab-add');
+      if (desktopNav) desktopNav.style.display = 'none';
+      if (mobileNav) mobileNav.style.display = 'none';
+      if (fab) fab.style.display = 'none';
+      streamText(document.getElementById('headerSubtitle'), 'Access restricted');
+      setSyncStatus('error', 'No access');
+      if (main) {
+        main.innerHTML =
+          '<section class="access-denied-card" role="alert">' +
+            '<div class="access-denied-icon" aria-hidden="true">' +
+              '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+                '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
+              '</svg>' +
+            '</div>' +
+            '<h2>Access Restricted</h2>' +
+            '<p>' + escapeHtml(cleanMsg) + '</p>' +
+            '<div class="access-denied-actions">' +
+              '<a class="btn btn-primary" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener noreferrer">Switch Google Account</a>' +
+              '<button type="button" class="btn btn-ghost" onclick="window.location.reload()">Try Again</button>' +
+            '</div>' +
+          '</section>';
+      }
+    }
+
+    window.addEventListener('online', function () {
+      updateNetworkBanner();
+      showToast('Back online.');
+    });
+    window.addEventListener('offline', function () {
+      updateNetworkBanner();
+      showToast('You are currently offline.', true);
+    });
+
     window.addEventListener('error', function (evt) {
-      if (evt && evt.message) {
-        showErrorModal('Unexpected Error', evt.message);
+      if (evt && evt.message && evt.message !== 'Script error.') {
+        showErrorModal('Unexpected Error', formatFriendlyError(evt.message, 'Something went wrong on this page.'));
       }
     });
 
     window.addEventListener('unhandledrejection', function (evt) {
       const reason = evt && evt.reason ? (evt.reason.message || String(evt.reason)) : 'An unexpected error occurred.';
-      showErrorModal('Unexpected Error', reason);
+      showErrorModal('Unexpected Error', formatFriendlyError(reason));
     });
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (document.getElementById('errorModal').classList.contains('open')) {
         closeErrorModal();
+      } else if (document.getElementById('printOptionsModal').classList.contains('open')) {
+        closePrintOptionsModal();
       } else if (document.getElementById('confirmModal').classList.contains('open')) {
         closeConfirmModal();
       } else if (document.getElementById('formModal').classList.contains('open')) {
@@ -1915,13 +2719,8 @@
       applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
       applyTextSize(document.documentElement.getAttribute('data-text-size') || 'normal');
       applyPrivacyMode(isPrivacyHidden);
+      updateNetworkBanner();
       streamText(document.getElementById('appBrandTitle'), 'Donation Tracker', { speedMs: 50, cursor: true });
-      if (window.innerWidth < 768) {
-        const box = document.getElementById('box-view-filters');
-        box.classList.add('collapsed');
-        const trigger = box.querySelector('.collapsible-trigger');
-        if (trigger) trigger.setAttribute('aria-expanded', 'false');
-      }
       loadData();
     });
 
@@ -1971,6 +2770,7 @@
     }
 
     function clearSearch() {
+      clearTimeout(searchDebounceTimer);
       document.getElementById('searchInput').value = '';
       document.getElementById('clearSearchBtn').classList.remove('visible');
       renderEntries();
@@ -1978,6 +2778,7 @@
     }
 
     function resetFilters() {
+      clearTimeout(searchDebounceTimer);
       document.getElementById('filterType').value = 'ALL';
       document.getElementById('filterMode').value = 'ALL';
       document.getElementById('searchInput').value = '';
@@ -2022,22 +2823,42 @@
 
     function loadData() {
       setSyncStatus('syncing', 'Syncing...');
+      setLoadingBar(true);
       document.getElementById('refreshIcon').classList.add('spin-icon');
+      const entriesEl = document.getElementById('entriesList');
+      if (entriesEl) entriesEl.setAttribute('aria-busy', 'true');
+
       google.script.run
         .withSuccessHandler(function (data) {
+          setLoadingBar(false);
           document.getElementById('refreshIcon').classList.remove('spin-icon');
+          if (entriesEl) entriesEl.setAttribute('aria-busy', 'false');
           const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           setSyncStatus('ok', 'Synced ' + nowStr);
           onDataLoaded(data);
         })
         .withFailureHandler(function (err) {
+          setLoadingBar(false);
           document.getElementById('refreshIcon').classList.remove('spin-icon');
+          if (entriesEl) entriesEl.setAttribute('aria-busy', 'false');
+
+          if (isAccessDeniedError(err)) {
+            renderAccessDeniedScreen(err);
+            return;
+          }
+
           setSyncStatus('error', 'Sync error');
-          const msg = (err && err.message) ? err.message : 'Failed to load tracker data.';
-          streamText(document.getElementById('headerSubtitle'), 'Configuration or sync error', { speedMs: 42, cursor: true });
+          const msg = formatFriendlyError(err, 'Failed to load tracker data. Please check your connection and try again.');
+          streamText(document.getElementById('headerSubtitle'), 'Unable to load data');
           const listEl = document.getElementById('entriesList');
-          listEl.innerHTML = '<div class="empty-state"></div>';
-          streamText(listEl.querySelector('.empty-state'), msg, { speedMs: 38, cursor: true });
+          if (listEl) {
+            listEl.innerHTML =
+              '<div class="empty-state" role="alert">' +
+                '<strong>Could not load donations</strong><br>' +
+                '<span style="display:block;margin:8px 0 14px;">' + escapeHtml(msg) + '</span>' +
+                '<button type="button" class="btn btn-primary btn-sm" onclick="loadData()">Try Again</button>' +
+              '</div>';
+          }
           showErrorModal('Unable to Load Data', msg, loadData);
         })
         .getAppData();
@@ -2051,6 +2872,10 @@
         countText + ' entries • ' + formatRs(data.summary.totalFunds),
         { speedMs: 45, cursor: true }
       );
+      const pill = document.getElementById('syncStatusPill');
+      if (pill && data.currentUser) {
+        pill.title = 'Signed in as ' + data.currentUser;
+      }
 
       populateDropdowns();
       renderCollectionsOverview(data.summary);
@@ -2149,6 +2974,32 @@
       } else if (prevMonth && Array.from(monthSel.options).some(function (o) { return o.value === prevMonth; })) {
         monthSel.value = prevMonth;
       }
+
+      const viewDateInput = document.getElementById('viewDateInput');
+      if (viewDateInput && !viewDateInitialized) {
+        viewDateInput.value = getLocalTodayIso();
+        viewDateInitialized = true;
+      }
+
+      // Sync Analytics & Print period selectors
+      ['analyticsScopeSelect', 'printScopeSelect'].forEach(function (id) {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prevScope = id === 'analyticsScopeSelect' ? analyticsScope : sel.value;
+        sel.innerHTML = '<option value="ALL">Overall (All Months)</option>';
+        monthlyList.forEach(function (m) {
+          const opt = document.createElement('option');
+          opt.value = m.monthKey;
+          opt.textContent = m.monthLabel;
+          sel.appendChild(opt);
+        });
+        if (prevScope && Array.from(sel.options).some(function (o) { return o.value === prevScope; })) {
+          sel.value = prevScope;
+        } else {
+          sel.value = 'ALL';
+          if (id === 'analyticsScopeSelect') analyticsScope = 'ALL';
+        }
+      });
     }
 
     function switchTab(tab) {
@@ -2160,7 +3011,11 @@
         b.classList.toggle('active', b.getAttribute('data-tab') === tab);
       });
       if (tab === 'analytics' && appData) {
-        renderAnalyticsCharts();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(renderAnalyticsCharts);
+        } else {
+          renderAnalyticsCharts();
+        }
       } else if (tab === 'view') {
         const firstGroup = document.querySelector('#viewList .month-group:not(.collapsed)');
         if (firstGroup) streamGroupEntries(firstGroup);
@@ -2170,18 +3025,72 @@
       }
     }
 
-    function renderKpis(containerId, stats) {
+    function renderKpis(containerId, stats, options) {
       const container = document.getElementById(containerId);
-      const countDisplay = isPrivacyHidden ? '••' : stats.totalCount;
-      container.innerHTML =
-        '<div class="kpi-card kpi-indigo"><div class="kpi-label">Total Funds</div><div class="kpi-value">' + formatRs(stats.totalFunds) + '</div><div class="kpi-sub">Combined collections</div></div>' +
-        '<div class="kpi-card kpi-emerald"><div class="kpi-label">Cash Collected</div><div class="kpi-value">' + formatRs(stats.totalCash) + '</div><div class="kpi-sub">Physical cash</div></div>' +
-        '<div class="kpi-card kpi-sky"><div class="kpi-label">Bank / UPI</div><div class="kpi-value">' + formatRs(stats.totalBank) + '</div><div class="kpi-sub">Digital &amp; cheque</div></div>' +
-        '<div class="kpi-card kpi-amber"><div class="kpi-label">Donor Count</div><div class="kpi-value">' + countDisplay + '</div><div class="kpi-sub">Total records</div></div>';
+      const opts = options || {};
+      const masked = Boolean(opts.masked !== undefined ? opts.masked : isPrivacyHidden);
+      const total = stats.totalFunds || 0;
+      const countDisplay = masked ? '••' : stats.totalCount;
+      const cashPct = (!masked && total > 0) ? ((stats.totalCash / total) * 100).toFixed(1) + '% share' : 'Physical cash';
+      const bankPct = (!masked && total > 0) ? ((stats.totalBank / total) * 100).toFixed(1) + '% share' : 'Digital &amp; cheque';
+      const avgVal = stats.totalCount > 0 ? Math.round(total / stats.totalCount) : 0;
+      const avgSub = opts.showAvg
+        ? (masked ? 'Avg: Rs. ••••' : 'Avg gift: ' + formatRsPlain(avgVal, false))
+        : 'Total records';
 
-      container.querySelectorAll('.kpi-value').forEach(function (valEl, idx) {
-        streamText(valEl, valEl.textContent, { speedMs: 46, delayMs: idx * 90, cursor: false });
-      });
+      container.innerHTML =
+        '<div class="kpi-card kpi-indigo"><div class="kpi-label">Total Funds</div><div class="kpi-value">' + formatRsPlain(total, masked) + '</div><div class="kpi-sub">' + (opts.peakText ? escapeHtml(opts.peakText) : 'Combined collections') + '</div></div>' +
+        '<div class="kpi-card kpi-emerald"><div class="kpi-label">Cash Collected</div><div class="kpi-value">' + formatRsPlain(stats.totalCash, masked) + '</div><div class="kpi-sub">' + cashPct + '</div></div>' +
+        '<div class="kpi-card kpi-sky"><div class="kpi-label">Bank / UPI</div><div class="kpi-value">' + formatRsPlain(stats.totalBank, masked) + '</div><div class="kpi-sub">' + bankPct + '</div></div>' +
+        '<div class="kpi-card kpi-amber"><div class="kpi-label">Donor Count</div><div class="kpi-value">' + countDisplay + '</div><div class="kpi-sub">' + escapeHtml(avgSub) + '</div></div>';
+    }
+
+    function setEntriesGrouping(mode) {
+      entriesGrouping = mode === 'day' ? 'day' : 'month';
+      const mBtn = document.getElementById('entriesGroupMonthBtn');
+      const dBtn = document.getElementById('entriesGroupDayBtn');
+      if (mBtn && dBtn) {
+        mBtn.classList.toggle('active', entriesGrouping === 'month');
+        mBtn.setAttribute('aria-pressed', String(entriesGrouping === 'month'));
+        dBtn.classList.toggle('active', entriesGrouping === 'day');
+        dBtn.setAttribute('aria-pressed', String(entriesGrouping === 'day'));
+      }
+      renderEntries();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode === 'day' ? 'day' : 'month';
+      const mBtn = document.getElementById('viewModeMonthBtn');
+      const dBtn = document.getElementById('viewModeDayBtn');
+      const monthSel = document.getElementById('viewMonthSelect');
+      const dateWrap = document.getElementById('viewDateWrap');
+      const filtersTitle = document.getElementById('viewFiltersTitle');
+      const listTitle = document.getElementById('viewListTitle');
+
+      if (mBtn && dBtn) {
+        mBtn.classList.toggle('active', viewMode === 'month');
+        mBtn.setAttribute('aria-pressed', String(viewMode === 'month'));
+        dBtn.classList.toggle('active', viewMode === 'day');
+        dBtn.setAttribute('aria-pressed', String(viewMode === 'day'));
+      }
+      if (monthSel) monthSel.style.display = viewMode === 'month' ? '' : 'none';
+      if (dateWrap) dateWrap.style.display = viewMode === 'day' ? 'flex' : 'none';
+      if (filtersTitle) filtersTitle.textContent = viewMode === 'day' ? 'Date & Type Filter' : 'Month & Type Filter';
+      if (listTitle) listTitle.textContent = viewMode === 'day' ? 'Daily Statement' : 'Statement by Month';
+
+      const dateInput = document.getElementById('viewDateInput');
+      if (viewMode === 'day' && dateInput && !dateInput.value) {
+        dateInput.value = getLocalTodayIso();
+      }
+      renderDonationView();
+    }
+
+    function setViewDateToday() {
+      const dateInput = document.getElementById('viewDateInput');
+      if (dateInput) {
+        dateInput.value = getLocalTodayIso();
+        renderDonationView();
+      }
     }
 
     function groupEntriesByMonth(list) {
@@ -2193,6 +3102,26 @@
           map[key] = {
             monthKey: key,
             monthLabel: formatMonthLabel(key),
+            total: 0,
+            items: []
+          };
+          groups.push(map[key]);
+        }
+        map[key].total += e.total;
+        map[key].items.push(e);
+      });
+      return groups;
+    }
+
+    function groupEntriesByDay(list) {
+      const groups = [];
+      const map = {};
+      list.forEach(function (e) {
+        const key = (e.date && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) ? e.date : 'Unknown';
+        if (!map[key]) {
+          map[key] = {
+            monthKey: key,
+            monthLabel: key === 'Unknown' ? 'Unknown Date' : formatDayLabel(key),
             total: 0,
             items: []
           };
@@ -2243,9 +3172,12 @@
         return;
       }
 
-      const groups = groupEntriesByMonth(entries);
+      const useDayGrouping = (containerId === 'entriesList' && entriesGrouping === 'day') ||
+        (containerId === 'viewList' && viewMode === 'day');
+      const groups = useDayGrouping ? groupEntriesByDay(entries) : groupEntriesByMonth(entries);
+
       el.innerHTML = groups.map(function (g, gIdx) {
-        const isExpanded = false;
+        const isExpanded = gIdx === 0 || (containerId === 'viewList' && viewMode === 'day');
         const collapsedClass = isExpanded ? '' : ' collapsed';
         const cardsHtml = g.items.map(function (e, idx) {
           return buildEntryCardHtml(e, idx, showEditDelete);
@@ -2263,11 +3195,6 @@
           '<div class="month-group-body">' + cardsHtml + '</div>' +
         '</div>';
       }).join('');
-
-      const firstGroup = el.querySelector('.month-group:not(.collapsed)');
-      if (firstGroup) {
-        streamGroupEntries(firstGroup);
-      }
     }
 
     function renderEntries() {
@@ -2297,15 +3224,17 @@
         if (modeFilter === 'CASH' && e.cash <= 0) return false;
         if (modeFilter === 'BANK' && e.bank <= 0) return false;
         if (q) {
-          const hay = (e.donorName + ' ' + e.remarks + ' ' + e.date + ' ' + e.slNo).toLowerCase();
+          const monthText = (e.date && /^\d{4}-\d{2}/.test(e.date)) ? formatMonthLabel(e.date.slice(0, 7)) : '';
+          const hay = (e.donorName + ' ' + e.remarks + ' ' + e.date + ' ' + e.slNo + ' ' + e.donorType + ' ' + monthText).toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
       });
 
+      const groupLabel = entriesGrouping === 'day' ? 'DAY' : 'MONTH';
       streamText(
         document.getElementById('entriesGroupCount'),
-        filtered.length + ' ' + (filtered.length === 1 ? 'ENTRY' : 'ENTRIES') + ' • GROUPED BY MONTH',
+        filtered.length + ' ' + (filtered.length === 1 ? 'ENTRY' : 'ENTRIES') + ' • GROUPED BY ' + groupLabel,
         { speedMs: 36, cursor: false }
       );
 
@@ -2313,15 +3242,21 @@
     }
 
     function getFilteredDonationViewEntries() {
-      if (!appData) return { month: 'ALL', type: 'ALL', entries: [] };
+      if (!appData) return { mode: viewMode, month: 'ALL', date: '', type: 'ALL', entries: [] };
       const month = document.getElementById('viewMonthSelect').value;
+      const dateInput = document.getElementById('viewDateInput');
+      const selectedDate = (dateInput && dateInput.value) ? dateInput.value : '';
       const type = document.getElementById('viewTypeSelect').value;
       const filtered = appData.entries.filter(function (e) {
-        if (month !== 'ALL' && (!e.date || e.date.slice(0, 7) !== month)) return false;
+        if (viewMode === 'day') {
+          if (selectedDate && e.date !== selectedDate) return false;
+        } else if (month !== 'ALL' && (!e.date || e.date.slice(0, 7) !== month)) {
+          return false;
+        }
         if (type !== 'ALL' && e.donorType !== type) return false;
         return true;
       });
-      return { month: month, type: type, entries: filtered };
+      return { mode: viewMode, month: month, date: selectedDate, type: type, entries: filtered };
     }
 
     function renderDonationView() {
@@ -2337,8 +3272,11 @@
         return acc;
       }, { totalFunds: 0, totalCash: 0, totalBank: 0, totalCount: 0 });
 
-      renderKpis('viewKpis', stats);
-      renderGroupedMonthCards('viewList', filtered, false, 'No donations match this month and type filter.');
+      renderKpis('viewKpis', stats, { showAvg: true });
+      const emptyMsg = view.mode === 'day'
+        ? 'No donations recorded on ' + (view.date || 'this date') + ' for the selected donor type.'
+        : 'No donations match this month and type filter.';
+      renderGroupedMonthCards('viewList', filtered, false, emptyMsg);
     }
 
     function triggerBase64Download(base64, mimeType, filename) {
@@ -2359,67 +3297,386 @@
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     }
 
+    function triggerTextDownload(text, mimeType, filename) {
+      const blob = new Blob([text], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    }
+
+    function csvCell(val) {
+      let s = String(val === undefined || val === null ? '' : val);
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = "'" + s;
+      }
+      if (/[",\r\n]/.test(s)) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+
+    function downloadDonationViewCsv() {
+      if (!appData) return;
+      const view = getFilteredDonationViewEntries();
+      if (!view.entries.length) {
+        showToast('No entries match the current filter to export.', true);
+        return;
+      }
+      const headers = ['Sl No', 'Date', 'Donor Name & Address', 'Donor Type', 'Cash (Rs.)', 'Bank / UPI (Rs.)', 'Total (Rs.)', 'Remarks'];
+      const rows = [headers.map(csvCell).join(',')];
+      let sumCash = 0;
+      let sumBank = 0;
+      let sumTotal = 0;
+      view.entries.forEach(function (e, idx) {
+        sumCash += e.cash;
+        sumBank += e.bank;
+        sumTotal += e.total;
+        rows.push([
+          idx + 1,
+          e.date || '',
+          e.donorName || '',
+          e.donorType || '',
+          e.cash,
+          e.bank,
+          e.total,
+          e.remarks || ''
+        ].map(csvCell).join(','));
+      });
+      rows.push(['', '', 'TOTAL (' + view.entries.length + ' records)', '', sumCash, sumBank, sumTotal, ''].map(csvCell).join(','));
+      const periodTag = view.mode === 'day'
+        ? (view.date || getLocalTodayIso())
+        : (view.month === 'ALL' ? 'All_Months' : view.month);
+      const filename = 'Donations_' + periodTag.replace(/[^a-zA-Z0-9_-]/g, '') + '.csv';
+      triggerTextDownload('\uFEFF' + rows.join('\r\n'), 'text/csv;charset=utf-8;', filename);
+      showToast('Downloaded ' + filename);
+    }
+
     function downloadDonationViewPdf() {
       if (!appData) return;
       const month = document.getElementById('viewMonthSelect').value;
       const type = document.getElementById('viewTypeSelect').value;
+      const dateInput = document.getElementById('viewDateInput');
+      const dateFilter = (viewMode === 'day' && dateInput && dateInput.value) ? dateInput.value : '';
       const btn = document.getElementById('pdfBtn');
       btn.disabled = true;
       btn.textContent = 'Preparing PDF...';
+      setLoadingBar(true);
 
       google.script.run
         .withSuccessHandler(function (res) {
+          setLoadingBar(false);
           btn.disabled = false;
           btn.textContent = 'Download PDF';
           triggerBase64Download(res.base64, 'application/pdf', res.filename);
           showToast('Downloaded ' + res.filename);
         })
         .withFailureHandler(function (err) {
+          setLoadingBar(false);
           btn.disabled = false;
           btn.textContent = 'Download PDF';
+          if (isAccessDeniedError(err)) {
+            renderAccessDeniedScreen(err);
+            return;
+          }
           showErrorModal(
             'PDF Export Failed',
-            (err && err.message) ? err.message : 'Unable to generate PDF summary.'
+            formatFriendlyError(err, 'Unable to generate PDF summary. Please try again.')
           );
         })
-        .exportDonationViewPdf(month, type);
+        .exportDonationViewPdf(month, type, dateFilter);
+    }
+
+    function onAnalyticsScopeChange() {
+      const sel = document.getElementById('analyticsScopeSelect');
+      analyticsScope = sel ? sel.value : 'ALL';
+      renderAnalytics();
+    }
+
+    function computeScopedAnalytics(scope) {
+      const selectedScope = scope || 'ALL';
+      const isMonthly = selectedScope !== 'ALL';
+      const donorTypes = (appData && appData.donorTypes) ? appData.donorTypes : [];
+      const allEntries = (appData && appData.entries) ? appData.entries : [];
+
+      const entries = allEntries.filter(function (e) {
+        if (!isMonthly) return true;
+        return Boolean(e.date && e.date.slice(0, 7) === selectedScope);
+      });
+
+      let totalCash = 0;
+      let totalBank = 0;
+      const periodMap = {};
+      const typeMap = {};
+
+      donorTypes.forEach(function (t) {
+        typeMap[t] = { type: t, count: 0, cash: 0, bank: 0, total: 0 };
+      });
+
+      const weekBuckets = [
+        { label: 'Wk 1 (1–7)', cash: 0, bank: 0, total: 0, count: 0 },
+        { label: 'Wk 2 (8–14)', cash: 0, bank: 0, total: 0, count: 0 },
+        { label: 'Wk 3 (15–21)', cash: 0, bank: 0, total: 0, count: 0 },
+        { label: 'Wk 4 (22–28)', cash: 0, bank: 0, total: 0, count: 0 },
+        { label: 'Wk 5 (29–31)', cash: 0, bank: 0, total: 0, count: 0 }
+      ];
+
+      const bracketDefs = [
+        { label: 'Up to ₹500', min: 0, max: 500 },
+        { label: '₹501–₹1,000', min: 500.01, max: 1000 },
+        { label: '₹1,001–₹2,500', min: 1000.01, max: 2500 },
+        { label: '₹2,501–₹5,000', min: 2500.01, max: 5000 },
+        { label: 'Above ₹5,000', min: 5000.01, max: Infinity }
+      ];
+      const brackets = bracketDefs.map(function (b) {
+        return { label: b.label, min: b.min, max: b.max, count: 0, total: 0, share: 0 };
+      });
+
+      entries.forEach(function (e) {
+        totalCash += e.cash;
+        totalBank += e.bank;
+
+        let pKey = 'Unknown';
+        if (isMonthly) {
+          pKey = (e.date && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) ? e.date : 'Unknown';
+          if (pKey !== 'Unknown') {
+            const dayNum = Number(pKey.slice(8, 10));
+            const wkIdx = Math.min(4, Math.floor((dayNum - 1) / 7));
+            weekBuckets[wkIdx].cash += e.cash;
+            weekBuckets[wkIdx].bank += e.bank;
+            weekBuckets[wkIdx].total += e.total;
+            weekBuckets[wkIdx].count += 1;
+          }
+        } else {
+          pKey = (e.date && /^\d{4}-\d{2}/.test(e.date)) ? e.date.slice(0, 7) : 'Unknown';
+        }
+
+        if (!periodMap[pKey]) {
+          periodMap[pKey] = {
+            key: pKey,
+            label: isMonthly
+              ? (pKey === 'Unknown' ? 'Unknown Date' : formatDayLabel(pKey))
+              : formatMonthLabel(pKey),
+            shortLabel: isMonthly
+              ? (pKey === 'Unknown' ? 'Unknown' : formatShortDay(pKey))
+              : formatShortMonth(pKey),
+            donors: 0,
+            cash: 0,
+            bank: 0,
+            total: 0,
+            avg: 0,
+            cumulative: 0,
+            share: 0
+          };
+        }
+        periodMap[pKey].donors += 1;
+        periodMap[pKey].cash += e.cash;
+        periodMap[pKey].bank += e.bank;
+        periodMap[pKey].total += e.total;
+
+        if (!typeMap[e.donorType]) {
+          typeMap[e.donorType] = { type: e.donorType, count: 0, cash: 0, bank: 0, total: 0 };
+        }
+        typeMap[e.donorType].count += 1;
+        typeMap[e.donorType].cash += e.cash;
+        typeMap[e.donorType].bank += e.bank;
+        typeMap[e.donorType].total += e.total;
+
+        for (let b = 0; b < brackets.length; b++) {
+          if (e.total >= brackets[b].min && e.total <= brackets[b].max) {
+            brackets[b].count += 1;
+            brackets[b].total += e.total;
+            break;
+          }
+        }
+      });
+
+      const totalFunds = totalCash + totalBank;
+      const periods = Object.keys(periodMap).sort().map(function (k) { return periodMap[k]; });
+      let running = 0;
+      let peakLabel = '';
+      let peakTotal = 0;
+
+      periods.forEach(function (p) {
+        running += p.total;
+        p.cumulative = running;
+        p.avg = p.donors > 0 ? p.total / p.donors : 0;
+        p.share = totalFunds > 0 ? (p.total / totalFunds) * 100 : 0;
+        if (p.total > peakTotal) {
+          peakTotal = p.total;
+          peakLabel = p.shortLabel;
+        }
+      });
+
+      const byType = Object.keys(typeMap).map(function (k) {
+        const t = typeMap[k];
+        return {
+          type: t.type,
+          count: t.count,
+          cash: t.cash,
+          bank: t.bank,
+          total: t.total,
+          avg: t.count > 0 ? t.total / t.count : 0,
+          share: totalFunds > 0 ? (t.total / totalFunds) * 100 : 0
+        };
+      }).sort(function (a, b) {
+        return b.total - a.total;
+      });
+
+      brackets.forEach(function (b) {
+        b.share = entries.length > 0 ? (b.count / entries.length) * 100 : 0;
+      });
+
+      return {
+        scope: selectedScope,
+        scopeLabel: isMonthly ? formatMonthLabel(selectedScope) : 'Overall (All Months)',
+        isMonthly: isMonthly,
+        entries: entries,
+        summary: {
+          totalFunds: totalFunds,
+          totalCash: totalCash,
+          totalBank: totalBank,
+          totalCount: entries.length,
+          avgGift: entries.length > 0 ? Math.round(totalFunds / entries.length) : 0,
+          peakLabel: peakLabel,
+          peakTotal: peakTotal
+        },
+        periods: periods,
+        weekly: weekBuckets,
+        byType: byType,
+        brackets: brackets
+      };
+    }
+
+    function getChartMetaMap(analytics) {
+      const isM = analytics.isMonthly;
+      return {
+        trend: {
+          canvasId: 'monthlyChart',
+          emptyId: 'trendChartEmpty',
+          wide: true,
+          title: isM ? 'Daily Collections & Running Balance' : 'Monthly Collections & Cumulative Balance',
+          subtitle: isM
+            ? 'Daily Cash & Bank/UPI contributions with running monthly total'
+            : 'Monthly Cash & Bank/UPI totals with cumulative balance growth'
+        },
+        donorType: {
+          canvasId: 'donorTypeChart',
+          emptyId: 'donorTypeChartEmpty',
+          wide: false,
+          title: 'Donor Type Share',
+          subtitle: 'Exact share and amount by donor category'
+        },
+        paymentMode: {
+          canvasId: 'paymentModeChart',
+          emptyId: 'paymentModeChartEmpty',
+          wide: false,
+          title: 'Payment Mode Split (Cash vs Bank / UPI)',
+          subtitle: 'Digital vs physical cash collection transparency'
+        },
+        activity: {
+          canvasId: 'activityChart',
+          emptyId: 'activityChartEmpty',
+          wide: false,
+          title: isM ? 'Weekly Collections Breakdown' : 'Donor Count & Average Gift',
+          subtitle: isM
+            ? 'Cash vs Bank/UPI totals grouped by week of the month'
+            : 'Tracks donor participation alongside average contribution size'
+        },
+        typeMode: {
+          canvasId: 'typeModeChart',
+          emptyId: 'typeModeChartEmpty',
+          wide: false,
+          title: 'Cash vs Bank/UPI by Donor Type',
+          subtitle: 'Preferred payment mode for each donor group'
+        },
+        giftSize: {
+          canvasId: 'giftSizeChart',
+          emptyId: 'giftSizeChartEmpty',
+          wide: true,
+          title: 'Contribution Size Distribution',
+          subtitle: 'Number of contributions across amount brackets (privacy-safe community reach)'
+        }
+      };
     }
 
     function renderAnalytics() {
       if (!appData) return;
-      renderKpis('analyticsKpis', appData.summary);
+      const analytics = computeScopedAnalytics(analyticsScope);
+      const isM = analytics.isMonthly;
+      const s = analytics.summary;
 
+      const scopeHint = document.getElementById('analyticsScopeHint');
+      if (scopeHint) {
+        scopeHint.textContent = isM
+          ? 'Focused report for ' + analytics.scopeLabel + ' (' + (isPrivacyHidden ? '••' : s.totalCount) + ' donations)'
+          : 'Showing all ' + analytics.periods.length + ' recorded ' + (analytics.periods.length === 1 ? 'month' : 'months');
+      }
+
+      const kpiTitle = document.getElementById('analyticsKpiTitle');
+      if (kpiTitle) kpiTitle.textContent = isM ? (analytics.scopeLabel + ' KPIs') : 'Overall KPIs';
+
+      const peakText = (!isPrivacyHidden && s.peakLabel)
+        ? ('Peak ' + (isM ? 'day' : 'month') + ': ' + s.peakLabel + ' (' + formatCompactRs(s.peakTotal, false) + ')')
+        : 'Combined collections';
+      renderKpis('analyticsKpis', s, { showAvg: true, peakText: peakText });
+
+      // Update chart headings & labels dynamically for Monthly vs Overall
+      const meta = getChartMetaMap(analytics);
+      const trendTitleEl = document.getElementById('trendChartTitle');
+      const trendSubEl = document.getElementById('trendChartSub');
+      const actTitleEl = document.getElementById('activityChartTitle');
+      const actSubEl = document.getElementById('activityChartSub');
+      const tableTitleEl = document.getElementById('analyticsPeriodTableTitle');
+      const colHeaderEl = document.getElementById('analyticsPeriodColHeader');
+
+      if (trendTitleEl) trendTitleEl.textContent = meta.trend.title;
+      if (trendSubEl) trendSubEl.textContent = meta.trend.subtitle;
+      if (actTitleEl) actTitleEl.textContent = meta.activity.title;
+      if (actSubEl) actSubEl.textContent = meta.activity.subtitle;
+      if (tableTitleEl) tableTitleEl.textContent = isM ? ('Daywise Breakdown — ' + analytics.scopeLabel) : 'Monthwise Balance Breakdown';
+      if (colHeaderEl) colHeaderEl.textContent = isM ? 'Date' : 'Month';
+
+      // Fill Period Breakdown Table
       const mBody = document.getElementById('monthlyTableBody');
-      const monthlyRows = appData.monthly.map(function (m) {
-        const donorsText = isPrivacyHidden ? '••' : m.donors;
-        const shareText = isPrivacyHidden ? '••%' : (m.share.toFixed(1) + '%');
-        return '<tr>' +
-          '<td><strong>' + escapeHtml(m.monthLabel) + '</strong></td>' +
-          '<td class="num">' + donorsText + '</td>' +
-          '<td class="num">' + formatRs(m.cash) + '</td>' +
-          '<td class="num">' + formatRs(m.bank) + '</td>' +
-          '<td class="num"><strong>' + formatRs(m.total) + '</strong></td>' +
-          '<td class="num">' + formatRs(m.cumulative) + '</td>' +
-          '<td class="num">' + shareText +
-            '<div class="bar-track"><div class="bar-fill" style="width:' + Math.min(100, m.share).toFixed(1) + '%"></div></div>' +
-          '</td>' +
-        '</tr>';
-      }).join('');
+      if (!analytics.periods.length) {
+        mBody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No donations recorded for ' + escapeHtml(analytics.scopeLabel) + '.</td></tr>';
+      } else {
+        const periodRows = analytics.periods.map(function (p) {
+          const donorsText = isPrivacyHidden ? '••' : p.donors;
+          const shareText = isPrivacyHidden ? '••%' : (p.share.toFixed(1) + '%');
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(p.label) + '</strong></td>' +
+            '<td class="num">' + donorsText + '</td>' +
+            '<td class="num">' + formatRs(p.cash) + '</td>' +
+            '<td class="num">' + formatRs(p.bank) + '</td>' +
+            '<td class="num"><strong>' + formatRs(p.total) + '</strong></td>' +
+            '<td class="num">' + formatRs(p.cumulative) + '</td>' +
+            '<td class="num">' + shareText +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + Math.min(100, p.share).toFixed(1) + '%"></div></div>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
 
-      const s = appData.summary;
-      mBody.innerHTML = monthlyRows +
-        '<tr class="total-row">' +
-          '<td>TOTAL</td>' +
-          '<td class="num">' + (isPrivacyHidden ? '••' : s.totalCount) + '</td>' +
-          '<td class="num">' + formatRs(s.totalCash) + '</td>' +
-          '<td class="num">' + formatRs(s.totalBank) + '</td>' +
-          '<td class="num">' + formatRs(s.totalFunds) + '</td>' +
-          '<td class="num">' + formatRs(s.totalFunds) + '</td>' +
-          '<td class="num">' + (isPrivacyHidden ? '••%' : '100.0%') + '</td>' +
-        '</tr>';
+        mBody.innerHTML = periodRows +
+          '<tr class="total-row">' +
+            '<td>TOTAL</td>' +
+            '<td class="num">' + (isPrivacyHidden ? '••' : s.totalCount) + '</td>' +
+            '<td class="num">' + formatRs(s.totalCash) + '</td>' +
+            '<td class="num">' + formatRs(s.totalBank) + '</td>' +
+            '<td class="num">' + formatRs(s.totalFunds) + '</td>' +
+            '<td class="num">' + formatRs(s.totalFunds) + '</td>' +
+            '<td class="num">' + (isPrivacyHidden ? '••%' : '100.0%') + '</td>' +
+          '</tr>';
+      }
 
+      // Fill Donor Type Breakdown Table
       const tBody = document.getElementById('typeTableBody');
-      const typeRows = appData.byType.map(function (t) {
+      const typeRows = analytics.byType.map(function (t) {
         const countText = isPrivacyHidden ? '••' : t.count;
         const shareText = isPrivacyHidden ? '••%' : (t.share.toFixed(1) + '%');
         return '<tr>' +
@@ -2433,7 +3690,6 @@
         '</tr>';
       }).join('');
 
-      const overallAvg = s.totalCount > 0 ? Math.round(s.totalFunds / s.totalCount) : 0;
       tBody.innerHTML = typeRows +
         '<tr class="total-row">' +
           '<td>TOTAL</td>' +
@@ -2441,7 +3697,7 @@
           '<td class="num">' + formatRs(s.totalCash) + '</td>' +
           '<td class="num">' + formatRs(s.totalBank) + '</td>' +
           '<td class="num">' + formatRs(s.totalFunds) + '</td>' +
-          '<td class="num">' + formatRs(overallAvg) + '</td>' +
+          '<td class="num">' + formatRs(s.avgGift) + '</td>' +
           '<td class="num">' + (isPrivacyHidden ? '••%' : '100.0%') + '</td>' +
         '</tr>';
 
@@ -2450,115 +3706,1128 @@
       }
     }
 
-    function renderAnalyticsCharts() {
-      if (!appData || typeof Chart === 'undefined') return;
-      if (monthlyChartInstance) monthlyChartInstance.destroy();
-      if (donorTypeChartInstance) donorTypeChartInstance.destroy();
-
+    function getChartThemePalette(forExport) {
+      if (forExport) {
+        return {
+          text: '#0f172a',
+          muted: '#334155',
+          grid: 'rgba(100, 116, 139, 0.26)',
+          border: '#ffffff',
+          cash: '#059669',
+          bank: '#0284c7',
+          indigo: '#4338ca',
+          amber: '#d97706',
+          violet: '#6d28d9',
+          crimson: '#be123c',
+          teal: '#0d9488',
+          categorical: ['#4338ca', '#059669', '#0284c7', '#d97706', '#6d28d9', '#be123c', '#0d9488'],
+          sequential: ['#14b8a6', '#059669', '#0284c7', '#4338ca', '#b45309']
+        };
+      }
       const styles = getComputedStyle(document.documentElement);
-      const tickColor = styles.getPropertyValue('--muted').trim() || '#334155';
-      const gridColor = styles.getPropertyValue('--border').trim() || '#94a3b8';
-      const legendColor = styles.getPropertyValue('--text').trim() || '#020617';
-      const doughnutBorder = styles.getPropertyValue('--chart-border').trim() || '#ffffff';
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      return {
+        text: styles.getPropertyValue('--text').trim() || '#020617',
+        muted: styles.getPropertyValue('--muted').trim() || '#334155',
+        grid: styles.getPropertyValue('--chart-grid').trim() || 'rgba(148, 163, 184, 0.22)',
+        border: styles.getPropertyValue('--chart-border').trim() || '#ffffff',
+        cash: isDark ? 'rgba(5, 150, 105, 0.92)' : 'rgba(5, 150, 105, 0.92)',
+        bank: isDark ? 'rgba(2, 132, 199, 0.92)' : 'rgba(2, 132, 199, 0.92)',
+        indigo: isDark ? '#818cf8' : '#4338ca',
+        amber: isDark ? '#d97706' : '#d97706',
+        violet: isDark ? '#a78bfa' : '#6d28d9',
+        crimson: isDark ? '#be123c' : '#be123c',
+        teal: isDark ? '#0f766e' : '#0d9488',
+        categorical: ['#4338ca', '#047857', '#0369a1', '#b45309', '#6d28d9', '#be123c', '#0f766e'],
+        sequential: isDark
+          ? ['#0f766e', '#059669', '#0284c7', '#4f46e5', '#d97706']
+          : ['#14b8a6', '#059669', '#0284c7', '#4338ca', '#b45309']
+      };
+    }
 
-      const labels = appData.monthly.map(function (m) { return m.monthLabel; });
-      const cashData = appData.monthly.map(function (m) { return m.cash; });
-      const bankData = appData.monthly.map(function (m) { return m.bank; });
-      const cumulativeData = appData.monthly.map(function (m) { return m.cumulative; });
+    function drawHaloLabel(ctx, text, x, y, textColor, haloColor, fontSize) {
+      const padX = Math.max(3, Math.round(fontSize * 0.35));
+      const padY = Math.max(2, Math.round(fontSize * 0.2));
+      const w = ctx.measureText(text).width + padX * 2;
+      const h = fontSize + padY * 2;
+      const rx = x - w / 2;
+      const ry = y - h + 2;
+      ctx.save();
+      ctx.fillStyle = haloColor;
+      ctx.globalAlpha = 0.88;
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, w, h, 4);
+        ctx.fill();
+      } else {
+        ctx.fillRect(rx, ry, w, h);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = textColor;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
 
-      const mCtx = document.getElementById('monthlyChart').getContext('2d');
-      monthlyChartInstance = new Chart(mCtx, {
-        type: 'bar',
-        data: {
-          labels: labels,
-          datasets: [
-            {
-              label: 'Cash',
-              data: cashData,
-              backgroundColor: 'rgba(4, 120, 87, 0.9)',
-              borderRadius: 6,
-              stack: 'monthly'
-            },
-            {
-              label: 'Bank / UPI',
-              data: bankData,
-              backgroundColor: 'rgba(3, 105, 161, 0.9)',
-              borderRadius: 6,
-              stack: 'monthly'
-            },
-            {
-              label: 'Cumulative Balance',
-              data: cumulativeData,
-              type: 'line',
-              borderColor: '#6366f1',
-              backgroundColor: 'rgba(99, 102, 241, 0.16)',
-              borderWidth: 3,
-              pointRadius: 4,
-              tension: 0.3,
-              yAxisID: 'y1'
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: { duration: 650, easing: 'easeOutQuart' },
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: { position: 'bottom', labels: { color: legendColor, boxWidth: 14, font: { size: 13 } } },
-            tooltip: {
-              callbacks: {
-                label: function (ctx) { return ctx.dataset.label + ': ' + formatRs(ctx.parsed.y); }
+    function createMagazineLabelPlugin(masked, textColor, forExport, haloColor) {
+      const pillBg = haloColor || (forExport ? '#ffffff' : 'rgba(17, 24, 39, 0.92)');
+      return {
+        id: 'magazineLabels',
+        afterDatasetsDraw: function (chart) {
+          const cfg = chart.options.plugins && chart.options.plugins.magazineLabels;
+          if (!cfg) return;
+          const ctx = chart.ctx;
+          ctx.save();
+
+          // Doughnut slice percentages + center total
+          if (chart.config.type === 'doughnut') {
+            const ds = chart.data.datasets[0];
+            if (ds && ds.data && ds.data.length) {
+              const total = ds.data.reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
+              const meta = chart.getDatasetMeta(0);
+              if (total > 0 && meta && meta.data) {
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = 'bold ' + (forExport ? 18 : 12) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                meta.data.forEach(function (arc, i) {
+                  const val = Number(ds.data[i]) || 0;
+                  const pct = (val / total) * 100;
+                  if (pct < 7) return;
+                  const pos = arc.tooltipPosition();
+                  ctx.fillStyle = '#ffffff';
+                  ctx.fillText(masked ? '••' : (pct.toFixed(0) + '%'), pos.x, pos.y);
+                });
+
+                if (cfg.centerTitle || cfg.centerValue) {
+                  const cx = (chart.chartArea.left + chart.chartArea.right) / 2;
+                  const cy = (chart.chartArea.top + chart.chartArea.bottom) / 2;
+                  ctx.fillStyle = forExport ? '#475569' : textColor;
+                  ctx.globalAlpha = 0.85;
+                  ctx.font = '700 ' + (forExport ? 15 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                  ctx.fillText(cfg.centerTitle || '', cx, cy - (forExport ? 14 : 9));
+                  ctx.globalAlpha = 1;
+                  ctx.fillStyle = textColor;
+                  ctx.font = '800 ' + (forExport ? 24 : 15) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+                  ctx.fillText(cfg.centerValue || '', cx, cy + (forExport ? 12 : 8));
+                }
               }
             }
+          }
+
+          // Stacked bar totals above bars
+          if (cfg.stackedBarTotals && chart.config.type === 'bar') {
+            const labelsCount = (chart.data.labels || []).length;
+            const skipEvery = labelsCount > 18 ? Math.ceil(labelsCount / 14) : 1;
+            const stackName = cfg.stackedBarTotals;
+            ctx.font = '700 ' + (forExport ? 14 : 10) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = textColor;
+
+            for (let i = 0; i < labelsCount; i++) {
+              if (i % skipEvery !== 0 && i !== labelsCount - 1) continue;
+              let sum = 0;
+              let minTopY = Infinity;
+              let xCenter = null;
+
+              chart.data.datasets.forEach(function (ds, dsIdx) {
+                if (ds.type === 'line') return;
+                if (ds.stack !== stackName) return;
+                const val = Number(ds.data[i]) || 0;
+                sum += val;
+                const barMeta = chart.getDatasetMeta(dsIdx);
+                if (barMeta && !barMeta.hidden && barMeta.data && barMeta.data[i]) {
+                  const pt = barMeta.data[i];
+                  if (pt.y < minTopY) {
+                    minTopY = pt.y;
+                    xCenter = pt.x;
+                  }
+                }
+              });
+
+              if (sum > 0 && xCenter !== null && minTopY < Infinity) {
+                const txt = masked ? '••' : formatCompactRs(sum, false);
+                const fSize = forExport ? 14 : 10;
+                drawHaloLabel(ctx, txt, xCenter, Math.max(chart.chartArea.top + fSize + 4, minTopY - 4), textColor, pillBg, fSize);
+              }
+            }
+          }
+
+          // Single vertical bar labels (counts or currency)
+          if (cfg.barValueMode && chart.config.type === 'bar') {
+            const dsIdx = cfg.barValueDatasetIndex || 0;
+            const meta = chart.getDatasetMeta(dsIdx);
+            const ds = chart.data.datasets[dsIdx];
+            if (meta && !meta.hidden && ds && ds.data) {
+              ctx.font = '700 ' + (forExport ? 15 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'bottom';
+              ctx.fillStyle = textColor;
+              meta.data.forEach(function (bar, i) {
+                const val = Number(ds.data[i]) || 0;
+                if (val <= 0) return;
+                let txt = '';
+                if (masked) {
+                  txt = '••';
+                } else if (cfg.barValueMode === 'count') {
+                  const pct = cfg.barTotalCount > 0 ? ((val / cfg.barTotalCount) * 100).toFixed(0) + '%' : '';
+                  txt = forExport && pct ? (val + ' (' + pct + ')') : String(val);
+                } else {
+                  txt = formatCompactRs(val, false);
+                }
+                const fSize = forExport ? 15 : 11;
+                drawHaloLabel(ctx, txt, bar.x, Math.max(chart.chartArea.top + fSize + 4, bar.y - 4), textColor, pillBg, fSize);
+              });
+            }
+          }
+
+          // Horizontal stacked bar totals at right end
+          if (cfg.horizontalTotals && chart.config.type === 'bar') {
+            const labelsCount = (chart.data.labels || []).length;
+            ctx.font = '700 ' + (forExport ? 14 : 11) + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = textColor;
+
+            for (let i = 0; i < labelsCount; i++) {
+              let sum = 0;
+              let maxX = 0;
+              let yMid = null;
+              chart.data.datasets.forEach(function (ds, dsIdx) {
+                const val = Number(ds.data[i]) || 0;
+                sum += val;
+                const meta = chart.getDatasetMeta(dsIdx);
+                if (meta && !meta.hidden && meta.data && meta.data[i]) {
+                  const pt = meta.data[i];
+                  if (pt.x > maxX) maxX = pt.x;
+                  yMid = pt.y;
+                }
+              });
+              if (sum > 0 && yMid !== null) {
+                const labelTxt = masked ? '••' : formatCompactRs(sum, false);
+                ctx.fillText(labelTxt, maxX + 6, yMid);
+              }
+            }
+          }
+
+          ctx.restore();
+        }
+      };
+    }
+
+    function buildChartConfig(chartKey, analytics, opts) {
+      const options = opts || {};
+      const forExport = Boolean(options.forExport);
+      const masked = Boolean(options.masked !== undefined ? options.masked : isPrivacyHidden);
+      const p = getChartThemePalette(forExport);
+      const haloBg = forExport
+        ? '#ffffff'
+        : (getComputedStyle(document.documentElement).getPropertyValue('--surface-alt').trim() || '#1e293b');
+      const labelPlugin = createMagazineLabelPlugin(masked, p.text, forExport, haloBg);
+      const legendFontSize = forExport ? 16 : 12;
+      const tickFontSize = forExport ? 15 : 11;
+      const animConfig = forExport ? false : { duration: 550, easing: 'easeOutQuart' };
+
+      if (chartKey === 'trend') {
+        if (!analytics.periods.length) return null;
+        return {
+          type: 'bar',
+          plugins: [labelPlugin],
+          data: {
+            labels: analytics.periods.map(function (r) { return r.shortLabel; }),
+            datasets: [
+              {
+                label: 'Cash',
+                data: analytics.periods.map(function (r) { return r.cash; }),
+                backgroundColor: p.cash,
+                borderRadius: 4,
+                stack: 'collections'
+              },
+              {
+                label: 'Bank / UPI',
+                data: analytics.periods.map(function (r) { return r.bank; }),
+                backgroundColor: p.bank,
+                borderRadius: 4,
+                stack: 'collections'
+              },
+              {
+                label: analytics.isMonthly ? 'Running Balance' : 'Cumulative Balance',
+                data: analytics.periods.map(function (r) { return r.cumulative; }),
+                type: 'line',
+                borderColor: p.indigo,
+                backgroundColor: 'rgba(67, 56, 202, 0.14)',
+                borderWidth: forExport ? 4 : 3,
+                pointRadius: forExport ? 5 : 4,
+                pointBackgroundColor: p.indigo,
+                tension: 0.25,
+                yAxisID: 'y1'
+              }
+            ]
           },
-          scales: {
-            x: { stacked: true, grid: { display: false }, ticks: { color: tickColor, font: { size: 12 } } },
-            y: {
-              stacked: true,
-              beginAtZero: true,
-              grid: { color: gridColor },
-              ticks: { color: tickColor, font: { size: 12 }, callback: function (v) { return formatRs(v); } }
+          options: {
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            animation: animConfig,
+            layout: { padding: { top: forExport ? 26 : 18, right: forExport ? 12 : 4, left: 4, bottom: 4 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'bottom', labels: { color: p.text, boxWidth: 16, font: { size: legendFontSize, weight: 'bold' }, padding: forExport ? 18 : 12 } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) { return ctx.dataset.label + ': ' + formatRsPlain(ctx.parsed.y, masked); }
+                }
+              },
+              magazineLabels: { stackedBarTotals: 'collections' }
             },
-            y1: {
-              position: 'right',
-              beginAtZero: true,
-              grid: { drawOnChartArea: false },
-              ticks: { color: tickColor, font: { size: 12 }, callback: function (v) { return formatRs(v); } }
-            }
-          }
-        }
-      });
-
-      const activeTypes = appData.byType.filter(function (t) { return t.total > 0; });
-      const palette = ['#4338ca', '#047857', '#0369a1', '#b45309', '#b91c1c', '#6d28d9'];
-      const dCtx = document.getElementById('donorTypeChart').getContext('2d');
-      donorTypeChartInstance = new Chart(dCtx, {
-        type: 'doughnut',
-        data: {
-          labels: activeTypes.map(function (t) { return t.type; }),
-          datasets: [{
-            data: activeTypes.map(function (t) { return t.total; }),
-            backgroundColor: activeTypes.map(function (_, i) { return palette[i % palette.length]; }),
-            borderWidth: 2,
-            borderColor: doughnutBorder
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '60%',
-          animation: { animateRotate: true, animateScale: true, duration: 700 },
-          plugins: {
-            legend: { position: 'bottom', labels: { color: legendColor, boxWidth: 14, font: { size: 13 } } },
-            tooltip: {
-              callbacks: {
-                label: function (ctx) { return ctx.label + ': ' + formatRs(ctx.parsed); }
+            scales: {
+              x: {
+                stacked: true,
+                grid: { display: false },
+                ticks: { color: p.muted, font: { size: tickFontSize, weight: '600' }, maxRotation: 40 }
+              },
+              y: {
+                stacked: true,
+                beginAtZero: true,
+                grace: '40%',
+                grid: { color: p.grid },
+                ticks: { color: p.muted, font: { size: tickFontSize }, callback: function (v) { return formatCompactRs(v, masked); } }
+              },
+              y1: {
+                position: 'right',
+                beginAtZero: true,
+                grace: '12%',
+                grid: { drawOnChartArea: false },
+                ticks: { color: p.indigo, font: { size: tickFontSize, weight: 'bold' }, callback: function (v) { return formatCompactRs(v, masked); } }
               }
             }
           }
+        };
+      }
+
+      if (chartKey === 'donorType') {
+        const activeTypes = analytics.byType.filter(function (t) { return t.total > 0; });
+        if (!activeTypes.length) return null;
+        return {
+          type: 'doughnut',
+          plugins: [labelPlugin],
+          data: {
+            labels: activeTypes.map(function (t) {
+              if (forExport) {
+                return t.type + ' — ' + (masked ? 'Rs. ••••' : (formatCompactRs(t.total, false) + ' (' + t.share.toFixed(1) + '%)'));
+              }
+              return t.type + (masked ? '' : ' (' + t.share.toFixed(0) + '%)');
+            }),
+            datasets: [{
+              data: activeTypes.map(function (t) { return t.total; }),
+              backgroundColor: activeTypes.map(function (_, i) { return p.categorical[i % p.categorical.length]; }),
+              borderWidth: forExport ? 3 : 2,
+              borderColor: p.border
+            }]
+          },
+          options: {
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            cutout: '58%',
+            animation: animConfig,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: p.text, boxWidth: 14, font: { size: forExport ? 14 : 11, weight: 'bold' }, padding: forExport ? 14 : 10 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const row = activeTypes[ctx.dataIndex];
+                    return row.type + ': ' + formatRsPlain(row.total, masked) + (masked ? '' : (' (' + row.share.toFixed(1) + '%)'));
+                  }
+                }
+              },
+              magazineLabels: {
+                centerTitle: 'TOTAL',
+                centerValue: formatCompactRs(analytics.summary.totalFunds, masked)
+              }
+            }
+          }
+        };
+      }
+
+      if (chartKey === 'paymentMode') {
+        const s = analytics.summary;
+        if (s.totalFunds <= 0) return null;
+        const cashShare = (s.totalCash / s.totalFunds) * 100;
+        const bankShare = (s.totalBank / s.totalFunds) * 100;
+        const modeRows = [
+          { label: 'Cash', val: s.totalCash, pct: cashShare, color: p.cash },
+          { label: 'Bank / UPI', val: s.totalBank, pct: bankShare, color: p.bank }
+        ].filter(function (m) { return m.val > 0; });
+
+        return {
+          type: 'doughnut',
+          plugins: [labelPlugin],
+          data: {
+            labels: modeRows.map(function (m) {
+              return m.label + ' — ' + (masked ? 'Rs. ••••' : (formatCompactRs(m.val, false) + ' (' + m.pct.toFixed(1) + '%)'));
+            }),
+            datasets: [{
+              data: modeRows.map(function (m) { return m.val; }),
+              backgroundColor: modeRows.map(function (m) { return m.color; }),
+              borderWidth: forExport ? 3 : 2,
+              borderColor: p.border
+            }]
+          },
+          options: {
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            cutout: '58%',
+            animation: animConfig,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: p.text, boxWidth: 14, font: { size: forExport ? 15 : 11, weight: 'bold' }, padding: forExport ? 16 : 10 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const row = modeRows[ctx.dataIndex];
+                    return row.label + ': ' + formatRsPlain(row.val, masked) + (masked ? '' : (' (' + row.pct.toFixed(1) + '%)'));
+                  }
+                }
+              },
+              magazineLabels: {
+                centerTitle: 'SPLIT',
+                centerValue: masked ? '••••' : (bankShare.toFixed(0) + '% Digital')
+              }
+            }
+          }
+        };
+      }
+
+      if (chartKey === 'activity') {
+        if (!analytics.entries.length) return null;
+        if (analytics.isMonthly) {
+          const activeWeeks = analytics.weekly.filter(function (w, idx) {
+            return idx < 4 || w.total > 0;
+          });
+          return {
+            type: 'bar',
+            plugins: [labelPlugin],
+            data: {
+              labels: activeWeeks.map(function (w) { return w.label; }),
+              datasets: [
+                { label: 'Cash', data: activeWeeks.map(function (w) { return w.cash; }), backgroundColor: p.cash, borderRadius: 4, stack: 'wk' },
+                { label: 'Bank / UPI', data: activeWeeks.map(function (w) { return w.bank; }), backgroundColor: p.bank, borderRadius: 4, stack: 'wk' }
+              ]
+            },
+            options: {
+              responsive: !forExport,
+              devicePixelRatio: forExport ? 1 : undefined,
+              maintainAspectRatio: false,
+              animation: animConfig,
+              layout: { padding: { top: forExport ? 26 : 18 } },
+              plugins: {
+                legend: { position: 'bottom', labels: { color: p.text, boxWidth: 14, font: { size: legendFontSize, weight: 'bold' } } },
+                tooltip: {
+                  callbacks: {
+                    label: function (ctx) { return ctx.dataset.label + ': ' + formatRsPlain(ctx.parsed.y, masked); }
+                  }
+                },
+                magazineLabels: { stackedBarTotals: 'wk' }
+              },
+              scales: {
+                x: { stacked: true, grid: { display: false }, ticks: { color: p.muted, font: { size: tickFontSize, weight: '600' } } },
+                y: {
+                  stacked: true,
+                  beginAtZero: true,
+                  grace: '15%',
+                  grid: { color: p.grid },
+                  ticks: { color: p.muted, font: { size: tickFontSize }, callback: function (v) { return formatCompactRs(v, masked); } }
+                }
+              }
+            }
+          };
         }
+
+        return {
+          type: 'bar',
+          plugins: [labelPlugin],
+          data: {
+            labels: analytics.periods.map(function (r) { return r.shortLabel; }),
+            datasets: [
+              {
+                label: 'Donors (Count)',
+                data: analytics.periods.map(function (r) { return r.donors; }),
+                backgroundColor: p.amber,
+                borderRadius: 5,
+                yAxisID: 'y'
+              },
+              {
+                label: 'Avg Gift',
+                data: analytics.periods.map(function (r) { return Math.round(r.avg); }),
+                type: 'line',
+                borderColor: p.violet,
+                backgroundColor: 'rgba(109, 40, 217, 0.14)',
+                borderWidth: forExport ? 4 : 3,
+                pointRadius: forExport ? 5 : 4,
+                pointBackgroundColor: p.violet,
+                tension: 0.25,
+                yAxisID: 'y1'
+              }
+            ]
+          },
+          options: {
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            animation: animConfig,
+            layout: { padding: { top: forExport ? 24 : 16 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'bottom', labels: { color: p.text, boxWidth: 14, font: { size: legendFontSize, weight: 'bold' } } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    if (ctx.datasetIndex === 0) {
+                      return 'Donors: ' + (masked ? '••' : ctx.parsed.y);
+                    }
+                    return 'Avg Gift: ' + formatRsPlain(ctx.parsed.y, masked);
+                  }
+                }
+              },
+              magazineLabels: { barValueMode: 'count', barValueDatasetIndex: 0 }
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: p.muted, font: { size: tickFontSize, weight: '600' } } },
+              y: {
+                beginAtZero: true,
+                grace: '60%',
+                grid: { color: p.grid },
+                ticks: { color: p.muted, precision: 0, font: { size: tickFontSize }, callback: function (v) { return masked ? '••' : v; } }
+              },
+              y1: {
+                position: 'right',
+                beginAtZero: true,
+                grace: '14%',
+                grid: { drawOnChartArea: false },
+                ticks: { color: p.violet, font: { size: tickFontSize, weight: 'bold' }, callback: function (v) { return formatCompactRs(v, masked); } }
+              }
+            }
+          }
+        };
+      }
+
+      if (chartKey === 'typeMode') {
+        const activeTypes = analytics.byType.filter(function (t) { return t.total > 0; });
+        if (!activeTypes.length) return null;
+        return {
+          type: 'bar',
+          plugins: [labelPlugin],
+          data: {
+            labels: activeTypes.map(function (t) { return t.type; }),
+            datasets: [
+              { label: 'Cash', data: activeTypes.map(function (t) { return t.cash; }), backgroundColor: p.cash, borderRadius: 4, stack: 'tm' },
+              { label: 'Bank / UPI', data: activeTypes.map(function (t) { return t.bank; }), backgroundColor: p.bank, borderRadius: 4, stack: 'tm' }
+            ]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            animation: animConfig,
+            layout: { padding: { right: forExport ? 84 : 54 } },
+            plugins: {
+              legend: { position: 'bottom', labels: { color: p.text, boxWidth: 14, font: { size: legendFontSize, weight: 'bold' } } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) { return ctx.dataset.label + ': ' + formatRsPlain(ctx.parsed.x, masked); }
+                }
+              },
+              magazineLabels: { horizontalTotals: true }
+            },
+            scales: {
+              x: {
+                stacked: true,
+                beginAtZero: true,
+                grace: '12%',
+                grid: { color: p.grid },
+                ticks: { color: p.muted, font: { size: tickFontSize }, callback: function (v) { return formatCompactRs(v, masked); } }
+              },
+              y: {
+                stacked: true,
+                grid: { display: false },
+                ticks: { color: p.text, font: { size: forExport ? 14 : 11, weight: '600' } }
+              }
+            }
+          }
+        };
+      }
+
+      if (chartKey === 'giftSize') {
+        if (!analytics.entries.length) return null;
+        return {
+          type: 'bar',
+          plugins: [labelPlugin],
+          data: {
+            labels: analytics.brackets.map(function (b) { return b.label; }),
+            datasets: [{
+              label: 'Number of Contributions',
+              data: analytics.brackets.map(function (b) { return b.count; }),
+              backgroundColor: p.sequential,
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: !forExport,
+            devicePixelRatio: forExport ? 1 : undefined,
+            maintainAspectRatio: false,
+            animation: animConfig,
+            layout: { padding: { top: forExport ? 26 : 18 } },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const b = analytics.brackets[ctx.dataIndex];
+                    if (masked) return 'Donations: ••';
+                    return b.count + ' donations (' + b.share.toFixed(1) + '% • Total ' + formatRsPlain(b.total, false) + ')';
+                  }
+                }
+              },
+              magazineLabels: {
+                barValueMode: 'count',
+                barValueDatasetIndex: 0,
+                barTotalCount: analytics.summary.totalCount
+              }
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: p.text, font: { size: forExport ? 15 : 11, weight: '600' } } },
+              y: {
+                beginAtZero: true,
+                grace: '16%',
+                grid: { color: p.grid },
+                ticks: { color: p.muted, precision: 0, font: { size: tickFontSize }, callback: function (v) { return masked ? '••' : v; } }
+              }
+            }
+          }
+        };
+      }
+
+      return null;
+    }
+
+    function renderAnalyticsCharts() {
+      if (!appData) return;
+      const analytics = computeScopedAnalytics(analyticsScope);
+      const metaMap = getChartMetaMap(analytics);
+
+      if (typeof Chart === 'undefined') {
+        Object.keys(metaMap).forEach(function (key) {
+          const meta = metaMap[key];
+          const canvas = document.getElementById(meta.canvasId);
+          const emptyEl = document.getElementById(meta.emptyId);
+          if (canvas) canvas.style.display = 'none';
+          if (emptyEl) {
+            emptyEl.textContent = 'Charts library could not load (check internet connection). All KPIs and summary tables below are accurate and ready to use.';
+            emptyEl.style.display = 'flex';
+          }
+        });
+        return;
+      }
+
+      Object.keys(metaMap).forEach(function (key) {
+        if (chartInstances[key]) {
+          chartInstances[key].destroy();
+          delete chartInstances[key];
+        }
+        const meta = metaMap[key];
+        const canvas = document.getElementById(meta.canvasId);
+        const emptyEl = document.getElementById(meta.emptyId);
+        if (!canvas) return;
+
+        const config = buildChartConfig(key, analytics, { forExport: false, masked: isPrivacyHidden });
+        if (!config) {
+          canvas.style.display = 'none';
+          if (emptyEl) emptyEl.style.display = 'flex';
+          return;
+        }
+        canvas.style.display = 'block';
+        if (emptyEl) emptyEl.style.display = 'none';
+        chartInstances[key] = new Chart(canvas.getContext('2d'), config);
       });
+    }
+
+    function renderChartToDataUrl(chartKey, analytics, opts) {
+      if (typeof Chart === 'undefined') return null;
+      const options = opts || {};
+      const masked = Boolean(options.masked !== undefined ? options.masked : isPrivacyHidden);
+      const meta = getChartMetaMap(analytics)[chartKey];
+      if (!meta) return null;
+
+      const config = buildChartConfig(chartKey, analytics, { forExport: true, masked: masked });
+      if (!config) return null;
+
+      const width = meta.wide ? 1700 : 1250;
+      const height = meta.wide ? 960 : 940;
+      const headerH = 118;
+      const footerH = 48;
+      const padX = 44;
+
+      // Render Chart.js cleanly onto an offscreen canvas with white background
+      const innerW = width - padX * 2;
+      const innerH = height - headerH - footerH;
+      const innerCanvas = document.createElement('canvas');
+      innerCanvas.width = innerW;
+      innerCanvas.height = innerH;
+      innerCanvas.style.width = innerW + 'px';
+      innerCanvas.style.height = innerH + 'px';
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = width;
+      outCanvas.height = height;
+      const ctx = outCanvas.getContext('2d');
+
+      let tempChart = null;
+      try {
+        tempChart = new Chart(innerCanvas.getContext('2d'), config);
+        tempChart.render();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+
+        // Accent top bar
+        ctx.fillStyle = '#3730a3';
+        ctx.fillRect(0, 0, width, 10);
+
+        // Title block
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(meta.title, padX, 28);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+        const subText = analytics.scopeLabel + '  •  ' + meta.subtitle;
+        ctx.fillText(subText, padX, 72);
+
+        // Subtle divider under header
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(padX, headerH - 12);
+        ctx.lineTo(width - padX, headerH - 12);
+        ctx.stroke();
+
+        // Composite rendered chart explicitly to exact destination bounds
+        ctx.drawImage(innerCanvas, padX, headerH, innerW, innerH);
+
+        // Footer
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padX, height - footerH + 4);
+        ctx.lineTo(width - padX, height - footerH + 4);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+        const totalSummary = 'Total: ' + formatRsPlain(analytics.summary.totalFunds, masked) +
+          '  |  Records: ' + (masked ? '••' : analytics.summary.totalCount);
+        ctx.fillText(totalSummary, padX, height - footerH + 16);
+
+        ctx.textAlign = 'right';
+        const reportBrand = (options.reportTitle || '').trim() || 'Donation & Balance Tracker';
+        ctx.fillText(reportBrand + '  •  ' + getLocalTodayIso(), width - padX, height - footerH + 16);
+      } finally {
+        if (tempChart) tempChart.destroy();
+      }
+
+      if (options.grayscale) {
+        const gCanvas = document.createElement('canvas');
+        gCanvas.width = width;
+        gCanvas.height = height;
+        const gCtx = gCanvas.getContext('2d');
+        gCtx.filter = 'grayscale(100%)';
+        gCtx.drawImage(outCanvas, 0, 0);
+        return gCanvas.toDataURL('image/png');
+      }
+      return outCanvas.toDataURL('image/png');
+    }
+
+    function downloadDataUrl(dataUrl, filename) {
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function downloadSingleChartPng(chartKey) {
+      if (!appData) return;
+      const analytics = computeScopedAnalytics(analyticsScope);
+      const dataUrl = renderChartToDataUrl(chartKey, analytics, { masked: isPrivacyHidden });
+      if (!dataUrl) {
+        showToast('No data available to export this chart.', true);
+        return;
+      }
+      const periodSlug = (analytics.scope === 'ALL' ? 'Overall' : analytics.scope).replace(/[^a-zA-Z0-9_-]/g, '');
+      const filename = 'Chart_' + chartKey + '_' + periodSlug + '.png';
+      downloadDataUrl(dataUrl, filename);
+      showToast('Downloaded ' + filename);
+    }
+
+    function downloadChartBatch(chartKeys, scope, opts) {
+      setLoadingBar(true);
+      try {
+        const analytics = computeScopedAnalytics(scope);
+        const periodSlug = (analytics.scope === 'ALL' ? 'Overall' : analytics.scope).replace(/[^a-zA-Z0-9_-]/g, '');
+        let exported = 0;
+
+        chartKeys.forEach(function (key, idx) {
+          const dataUrl = renderChartToDataUrl(key, analytics, opts);
+          if (!dataUrl) return;
+          exported += 1;
+          setTimeout(function () {
+            downloadDataUrl(dataUrl, 'Chart_' + key + '_' + periodSlug + '.png');
+          }, idx * 260);
+        });
+
+        if (exported === 0) {
+          showToast('No charts with data to download for this period.', true);
+        } else {
+          showToast('Saving ' + exported + ' high-resolution PNG ' + (exported === 1 ? 'chart' : 'charts') + '...');
+        }
+      } catch (err) {
+        showErrorModal('Chart Export Failed', formatFriendlyError(err, 'Unable to generate PNG charts. Please try again.'));
+      } finally {
+        setTimeout(function () { setLoadingBar(false); }, 350);
+      }
+    }
+
+    function downloadAllAnalyticsPngs() {
+      if (!appData) return;
+      downloadChartBatch(['trend', 'donorType', 'paymentMode', 'activity', 'typeMode', 'giftSize'], analyticsScope, {
+        masked: isPrivacyHidden
+      });
+    }
+
+    function downloadAnalyticsCsv() {
+      if (!appData) return;
+      const analytics = computeScopedAnalytics(analyticsScope);
+      const s = analytics.summary;
+      const lines = [];
+      lines.push(['Donation Analytics Summary', analytics.scopeLabel, 'Generated', getLocalTodayIso()].map(csvCell).join(','));
+      lines.push(['Total Funds', s.totalFunds, 'Cash', s.totalCash, 'Bank / UPI', s.totalBank, 'Donor Count', s.totalCount, 'Average Gift', s.avgGift].map(csvCell).join(','));
+      lines.push('');
+      lines.push([analytics.isMonthly ? 'Date' : 'Month', 'Donors', 'Cash (Rs.)', 'Bank / UPI (Rs.)', 'Total (Rs.)', 'Cumulative (Rs.)', 'Share (%)'].map(csvCell).join(','));
+      analytics.periods.forEach(function (p) {
+        lines.push([p.label, p.donors, p.cash, p.bank, p.total, p.cumulative, p.share.toFixed(1)].map(csvCell).join(','));
+      });
+      lines.push('');
+      lines.push(['Donor Type', 'Records', 'Cash (Rs.)', 'Bank / UPI (Rs.)', 'Total (Rs.)', 'Average (Rs.)', 'Share (%)'].map(csvCell).join(','));
+      analytics.byType.forEach(function (t) {
+        lines.push([t.type, t.count, t.cash, t.bank, t.total, Math.round(t.avg), t.share.toFixed(1)].map(csvCell).join(','));
+      });
+      lines.push('');
+      lines.push(['Contribution Size Bracket', 'Donations Count', 'Total (Rs.)', 'Share of Records (%)'].map(csvCell).join(','));
+      analytics.brackets.forEach(function (b) {
+        lines.push([b.label, b.count, b.total, b.share.toFixed(1)].map(csvCell).join(','));
+      });
+
+      const periodSlug = (analytics.scope === 'ALL' ? 'Overall' : analytics.scope).replace(/[^a-zA-Z0-9_-]/g, '');
+      const filename = 'Analytics_Report_' + periodSlug + '.csv';
+      triggerTextDownload('\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8;', filename);
+      showToast('Downloaded ' + filename);
+    }
+
+    function openPrintOptionsModal() {
+      if (!appData) return;
+      const scopeSel = document.getElementById('printScopeSelect');
+      if (scopeSel && Array.from(scopeSel.options).some(function (o) { return o.value === analyticsScope; })) {
+        scopeSel.value = analyticsScope;
+      }
+
+      try {
+        const savedTitle = localStorage.getItem(PRINT_TITLE_STORAGE_KEY);
+        const savedSub = localStorage.getItem(PRINT_SUBTITLE_STORAGE_KEY);
+        document.getElementById('printReportTitle').value = savedTitle || 'Donation & Balance Report';
+        document.getElementById('printReportSubtitle').value = savedSub || '';
+      } catch (e) {
+        document.getElementById('printReportTitle').value = 'Donation & Balance Report';
+      }
+
+      const warn = document.getElementById('printPrivacyWarning');
+      const unmaskWrap = document.getElementById('printUnmaskWrap');
+      if (warn) warn.style.display = isPrivacyHidden ? 'block' : 'none';
+      if (unmaskWrap) unmaskWrap.style.display = isPrivacyHidden ? 'flex' : 'none';
+
+      onPrintScopeChange();
+      document.getElementById('printOptionsModal').classList.add('open');
+    }
+
+    function closePrintOptionsModal() {
+      document.getElementById('printOptionsModal').classList.remove('open');
+    }
+
+    function onPrintScopeChange() {
+      const sel = document.getElementById('printScopeSelect');
+      const isM = sel && sel.value !== 'ALL';
+      const trendLbl = document.getElementById('printLabelTrend');
+      const actLbl = document.getElementById('printLabelActivity');
+      if (trendLbl) trendLbl.textContent = isM ? 'Daily Collections & Balance' : 'Monthly Collections & Balance';
+      if (actLbl) actLbl.textContent = isM ? 'Weekly Breakdown' : 'Donor Count & Avg Gift';
+    }
+
+    function getSelectedPrintChartKeys() {
+      const map = [
+        ['printChartTrend', 'trend'],
+        ['printChartDonorType', 'donorType'],
+        ['printChartPaymentMode', 'paymentMode'],
+        ['printChartActivity', 'activity'],
+        ['printChartTypeMode', 'typeMode'],
+        ['printChartGiftSize', 'giftSize']
+      ];
+      return map.filter(function (pair) {
+        const cb = document.getElementById(pair[0]);
+        return cb && cb.checked;
+      }).map(function (pair) { return pair[1]; });
+    }
+
+    function downloadSelectedPrintPngs() {
+      const scope = document.getElementById('printScopeSelect').value || analyticsScope;
+      const chartKeys = getSelectedPrintChartKeys();
+      if (!chartKeys.length) {
+        showToast('Select at least one chart to save.', true);
+        return;
+      }
+      const unmask = !isPrivacyHidden || document.getElementById('printUnmaskAmounts').checked;
+      const title = document.getElementById('printReportTitle').value.trim();
+      const grayscale = document.getElementById('printColorGrayscale').checked;
+      downloadChartBatch(chartKeys, scope, { masked: !unmask, reportTitle: title, grayscale: grayscale });
+    }
+
+    function setPrintPageOrientation(orientation) {
+      let styleEl = document.getElementById('dynamicPrintPageStyle');
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'dynamicPrintPageStyle';
+        document.head.appendChild(styleEl);
+      }
+      const size = orientation === 'landscape' ? 'A4 landscape' : 'A4 portrait';
+      styleEl.textContent = '@media print { @page { size: ' + size + '; margin: 9mm 10mm; } }';
+    }
+
+    function buildPrintReportHtml(analytics, config) {
+      const masked = config.masked;
+      const s = analytics.summary;
+      const title = config.title || 'Donation & Balance Report';
+      const subtitle = config.subtitle || (analytics.isMonthly ? 'Monthly Magazine Analytics Edition' : 'Overall Fund Summary & Magazine Edition');
+      const metaMap = getChartMetaMap(analytics);
+
+      let kpiHtml = '';
+      if (config.includeKpis) {
+        const cashPct = (!masked && s.totalFunds > 0) ? ((s.totalCash / s.totalFunds) * 100).toFixed(1) + '% share' : 'Physical cash';
+        const bankPct = (!masked && s.totalFunds > 0) ? ((s.totalBank / s.totalFunds) * 100).toFixed(1) + '% share' : 'Digital &amp; cheque';
+        kpiHtml =
+          '<div class="print-kpi-grid">' +
+            '<div class="print-kpi-box"><div class="print-kpi-label">Total Funds</div><div class="print-kpi-val">' + escapeHtml(formatRsPlain(s.totalFunds, masked)) + '</div><div class="print-kpi-sub">' + escapeHtml(analytics.scopeLabel) + '</div></div>' +
+            '<div class="print-kpi-box emerald"><div class="print-kpi-label">Cash Collected</div><div class="print-kpi-val">' + escapeHtml(formatRsPlain(s.totalCash, masked)) + '</div><div class="print-kpi-sub">' + cashPct + '</div></div>' +
+            '<div class="print-kpi-box sky"><div class="print-kpi-label">Bank / UPI</div><div class="print-kpi-val">' + escapeHtml(formatRsPlain(s.totalBank, masked)) + '</div><div class="print-kpi-sub">' + bankPct + '</div></div>' +
+            '<div class="print-kpi-box amber"><div class="print-kpi-label">Donors / Avg Gift</div><div class="print-kpi-val">' + (masked ? '••' : s.totalCount) + '</div><div class="print-kpi-sub">' + escapeHtml(masked ? 'Avg: Rs. ••••' : ('Avg: ' + formatRsPlain(s.avgGift, false))) + '</div></div>' +
+          '</div>';
+      }
+
+      const chartItems = [];
+      config.chartKeys.forEach(function (key) {
+        const dataUrl = renderChartToDataUrl(key, analytics, {
+          masked: masked,
+          reportTitle: title,
+          grayscale: false
+        });
+        if (!dataUrl) return;
+        const meta = metaMap[key];
+        const isSingle = Boolean(config.singleFocus);
+        const wideCls = (meta.wide || isSingle) ? ' wide' : '';
+        const focusCls = isSingle ? ' single-focus' : '';
+        chartItems.push(
+          '<div class="print-chart-item' + wideCls + focusCls + '">' +
+            '<img src="' + dataUrl + '" alt="' + escapeHtml(meta.title) + '">' +
+          '</div>'
+        );
+      });
+
+      const chartsHtml = chartItems.length
+        ? '<div class="print-charts-grid' + (config.singleFocus ? ' single-col' : '') + '">' + chartItems.join('') + '</div>'
+        : '';
+
+      let tablesHtml = '';
+      if (config.includeTables) {
+        const periodRows = analytics.periods.map(function (p) {
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(p.label) + '</strong></td>' +
+            '<td class="num">' + (masked ? '••' : p.donors) + '</td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(p.cash, masked)) + '</td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(p.bank, masked)) + '</td>' +
+            '<td class="num"><strong>' + escapeHtml(formatRsPlain(p.total, masked)) + '</strong></td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(p.cumulative, masked)) + '</td>' +
+            '<td class="num">' + (masked ? '••%' : p.share.toFixed(1) + '%') + '</td>' +
+          '</tr>';
+        }).join('');
+
+        const typeRows = analytics.byType.map(function (t) {
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(t.type) + '</strong></td>' +
+            '<td class="num">' + (masked ? '••' : t.count) + '</td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(t.cash, masked)) + '</td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(t.bank, masked)) + '</td>' +
+            '<td class="num"><strong>' + escapeHtml(formatRsPlain(t.total, masked)) + '</strong></td>' +
+            '<td class="num">' + escapeHtml(formatRsPlain(Math.round(t.avg), masked)) + '</td>' +
+            '<td class="num">' + (masked ? '••%' : t.share.toFixed(1) + '%') + '</td>' +
+          '</tr>';
+        }).join('');
+
+        tablesHtml =
+          '<h2 class="print-section-title">' + escapeHtml(analytics.isMonthly ? 'Daywise Balance Breakdown' : 'Monthwise Balance Breakdown') + '</h2>' +
+          '<table class="print-table"><thead><tr>' +
+            '<th>' + (analytics.isMonthly ? 'Date' : 'Month') + '</th>' +
+            '<th class="num">Donors</th><th class="num">Cash</th><th class="num">Bank / UPI</th><th class="num">Total</th><th class="num">Cumulative</th><th class="num">Share</th>' +
+          '</tr></thead><tbody>' + periodRows +
+          '<tr class="total-row"><td>TOTAL</td><td class="num">' + (masked ? '••' : s.totalCount) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalCash, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalBank, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalFunds, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalFunds, masked)) + '</td><td class="num">' + (masked ? '••%' : '100.0%') + '</td></tr>' +
+          '</tbody></table>' +
+          '<h2 class="print-section-title">Donor Type Breakdown</h2>' +
+          '<table class="print-table"><thead><tr>' +
+            '<th>Donor Type</th><th class="num">Records</th><th class="num">Cash</th><th class="num">Bank / UPI</th><th class="num">Total</th><th class="num">Avg</th><th class="num">Share</th>' +
+          '</tr></thead><tbody>' + typeRows +
+          '<tr class="total-row"><td>TOTAL</td><td class="num">' + (masked ? '••' : s.totalCount) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalCash, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalBank, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.totalFunds, masked)) + '</td><td class="num">' + escapeHtml(formatRsPlain(s.avgGift, masked)) + '</td><td class="num">' + (masked ? '••%' : '100.0%') + '</td></tr>' +
+          '</tbody></table>';
+      }
+
+      return '<div class="print-report' + (config.grayscale ? ' grayscale' : '') + '">' +
+        '<div class="print-header">' +
+          '<div class="print-header-left"><h1>' + escapeHtml(title) + '</h1><p>' + escapeHtml(subtitle) + '</p></div>' +
+          '<div class="print-header-right"><strong>Period:</strong> ' + escapeHtml(analytics.scopeLabel) + '<br><strong>Generated:</strong> ' + escapeHtml(getLocalTodayIso()) + '</div>' +
+        '</div>' +
+        kpiHtml +
+        chartsHtml +
+        tablesHtml +
+        '<div class="print-footer"><span>' + escapeHtml(title) + ' • Prepared for Publication</span><span>' + (masked ? 'Figures masked (Privacy Mode)' : 'Exact audited ledger totals') + '</span></div>' +
+      '</div>';
+    }
+
+    function launchPrintJob(html, orientation) {
+      const root = document.getElementById('printReportRoot');
+      if (!root) return;
+      clearTimeout(printCleanupTimer);
+      setPrintPageOrientation(orientation || 'portrait');
+      root.innerHTML = html;
+      document.body.classList.add('printing-magazine');
+
+      const cleanup = function () {
+        document.body.classList.remove('printing-magazine');
+        root.innerHTML = '';
+        window.removeEventListener('afterprint', cleanup);
+        clearTimeout(printCleanupTimer);
+      };
+      window.addEventListener('afterprint', cleanup);
+
+      const imgs = Array.from(root.querySelectorAll('img'));
+      const waitImgs = imgs.map(function (img) {
+        if (img.complete) return Promise.resolve();
+        return new Promise(function (resolve) {
+          img.onload = resolve;
+          img.onerror = resolve;
+        });
+      });
+
+      Promise.all(waitImgs).then(function () {
+        setTimeout(function () {
+          try {
+            window.print();
+          } catch (err) {
+            cleanup();
+            showErrorModal('Print Failed', (err && err.message) ? err.message : 'Unable to open the print dialog.');
+            return;
+          }
+          printCleanupTimer = setTimeout(cleanup, 60000);
+        }, 80);
+      }).catch(cleanup);
+    }
+
+    function executeMagazinePrint() {
+      if (!appData) return;
+      const scope = document.getElementById('printScopeSelect').value || analyticsScope;
+      const orientation = document.getElementById('printOrientation').value || 'portrait';
+      const title = document.getElementById('printReportTitle').value.trim() || 'Donation & Balance Report';
+      const subtitle = document.getElementById('printReportSubtitle').value.trim();
+      const includeKpis = document.getElementById('printIncKpis').checked;
+      const includeTables = document.getElementById('printIncTables').checked;
+      const grayscale = document.getElementById('printColorGrayscale').checked;
+      const unmask = !isPrivacyHidden || document.getElementById('printUnmaskAmounts').checked;
+      const chartKeys = getSelectedPrintChartKeys();
+
+      if (!includeKpis && !includeTables && !chartKeys.length) {
+        showToast('Select at least one section or chart to print.', true);
+        return;
+      }
+
+      try {
+        localStorage.setItem(PRINT_TITLE_STORAGE_KEY, title);
+        localStorage.setItem(PRINT_SUBTITLE_STORAGE_KEY, subtitle);
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+
+      setLoadingBar(true);
+      try {
+        const analytics = computeScopedAnalytics(scope);
+        const html = buildPrintReportHtml(analytics, {
+          title: title,
+          subtitle: subtitle,
+          includeKpis: includeKpis,
+          includeTables: includeTables,
+          chartKeys: chartKeys,
+          grayscale: grayscale,
+          masked: !unmask,
+          singleFocus: chartKeys.length === 1 && !includeTables
+        });
+        closePrintOptionsModal();
+        launchPrintJob(html, orientation);
+      } catch (err) {
+        showErrorModal('Print Preparation Failed', formatFriendlyError(err, 'Unable to prepare the printable magazine report.'));
+      } finally {
+        setLoadingBar(false);
+      }
+    }
+
+    function printSingleChart(chartKey) {
+      if (!appData) return;
+      const analytics = computeScopedAnalytics(analyticsScope);
+      let savedTitle = 'Donation & Balance Report';
+      try {
+        savedTitle = localStorage.getItem(PRINT_TITLE_STORAGE_KEY) || savedTitle;
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+      const meta = getChartMetaMap(analytics)[chartKey];
+      const testUrl = renderChartToDataUrl(chartKey, analytics, { masked: isPrivacyHidden });
+      if (!testUrl) {
+        showToast('No data available to print this chart.', true);
+        return;
+      }
+      const html = buildPrintReportHtml(analytics, {
+        title: savedTitle,
+        subtitle: meta ? meta.title : 'Chart Export',
+        includeKpis: true,
+        includeTables: false,
+        chartKeys: [chartKey],
+        grayscale: false,
+        masked: isPrivacyHidden,
+        singleFocus: true
+      });
+      launchPrintJob(html, 'landscape');
     }
 
     function addQuickAmount(fieldId, delta) {
@@ -2594,7 +4863,7 @@
       } else {
         document.getElementById('donationForm').reset();
         document.getElementById('editSlNo').value = '';
-        document.getElementById('fDate').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('fDate').value = getLocalTodayIso();
         if (appData && appData.donorTypes && appData.donorTypes.length > 0) {
           document.getElementById('fType').value = appData.donorTypes[0];
         }
@@ -2649,9 +4918,11 @@
       btn.disabled = true;
       btn.textContent = rowNumber ? 'Updating...' : 'Saving...';
       setSyncStatus('syncing', 'Saving...');
+      setLoadingBar(true);
 
       const runner = google.script.run
         .withSuccessHandler(function (data) {
+          setLoadingBar(false);
           btn.disabled = false;
           btn.textContent = defaultLabel;
           closeFormModal();
@@ -2661,10 +4932,16 @@
           showToast(rowNumber ? 'Donation updated.' : 'Donation added.');
         })
         .withFailureHandler(function (err) {
+          setLoadingBar(false);
           btn.disabled = false;
           btn.textContent = defaultLabel;
+          if (isAccessDeniedError(err)) {
+            closeFormModal();
+            renderAccessDeniedScreen(err);
+            return;
+          }
           setSyncStatus('error', 'Save failed');
-          showErrorModal('Save Failed', (err && err.message) ? err.message : 'Unable to save this donation entry.');
+          showErrorModal('Save Failed', formatFriendlyError(err, 'Unable to save this donation entry. Please try again.'));
         });
 
       if (rowNumber) {
@@ -2700,9 +4977,11 @@
       btn.disabled = true;
       btn.textContent = 'Deleting...';
       setSyncStatus('syncing', 'Deleting...');
+      setLoadingBar(true);
 
       google.script.run
         .withSuccessHandler(function (data) {
+          setLoadingBar(false);
           btn.disabled = false;
           closeConfirmModal();
           const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -2711,22 +4990,71 @@
           showToast('Donation deleted.');
         })
         .withFailureHandler(function (err) {
+          setLoadingBar(false);
           btn.disabled = false;
           btn.textContent = 'Delete Entry';
+          if (isAccessDeniedError(err)) {
+            closeConfirmModal();
+            renderAccessDeniedScreen(err);
+            return;
+          }
           setSyncStatus('error', 'Action failed');
-          showErrorModal('Action Failed', (err && err.message) ? err.message : 'Unable to complete this action.');
+          showErrorModal('Action Failed', formatFriendlyError(err, 'Unable to complete this action. Please try again.'));
         })
         .deleteDonation(action.rowNumber, action.slNo);
     }
 
-    function formatRs(num) {
-      if (isPrivacyHidden) return 'Rs. ••••';
+    function getLocalTodayIso() {
+      const now = new Date();
+      return now.getFullYear() + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+    }
+
+    function formatRsPlain(num, masked) {
+      if (masked) return 'Rs. ••••';
       return 'Rs. ' + Number(num || 0).toLocaleString('en-IN');
+    }
+
+    function formatRs(num) {
+      return formatRsPlain(num, isPrivacyHidden);
+    }
+
+    function formatCompactRs(num, masked) {
+      if (masked) return '••';
+      const val = Number(num || 0);
+      if (val >= 10000000) return '\u20B9' + (val / 10000000).toFixed(val % 10000000 === 0 ? 0 : 1) + 'Cr';
+      if (val >= 100000) return '\u20B9' + (val / 100000).toFixed(val % 100000 === 0 ? 0 : 1) + 'L';
+      if (val >= 1000) return '\u20B9' + (val / 1000).toFixed(val >= 10000 || val % 1000 === 0 ? 0 : 1) + 'K';
+      return '\u20B9' + Math.round(val).toLocaleString('en-IN');
     }
 
     function formatRupee(num) {
       if (isPrivacyHidden) return '\u20B9••••';
       return '\u20B9' + Number(num || 0).toLocaleString('en-IN');
+    }
+
+    function formatDayLabel(dateIso) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return dateIso;
+      const parts = dateIso.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return days[dt.getDay()] + ', ' + parts[2] + ' ' + months[parts[1] - 1] + ' ' + parts[0];
+    }
+
+    function formatShortDay(dateIso) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return dateIso;
+      const parts = dateIso.split('-').map(Number);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return parts[2] + ' ' + months[parts[1] - 1];
+    }
+
+    function formatShortMonth(monthKey) {
+      if (!/^\d{4}-\d{2}$/.test(monthKey)) return monthKey;
+      const parts = monthKey.split('-').map(Number);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return months[parts[1] - 1] + ' ' + String(parts[0]).slice(2);
     }
 
     function formatMonthLabel(monthKey) {

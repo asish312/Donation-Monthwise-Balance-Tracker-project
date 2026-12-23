@@ -4,6 +4,7 @@
  */
 function runAllTests() {
   const suites = [
+    { name: 'testAccessControl', fn: testAccessControl },
     { name: 'testLiveCrudLifecycle', fn: testLiveCrudLifecycle },
     { name: 'testValidationErrors', fn: testValidationErrors },
     { name: 'testStaleSlNoRejection', fn: testStaleSlNoRejection },
@@ -309,11 +310,21 @@ function testPdfExport() {
     assertEquals_(pdfBytes[3], 70, 'PDF file must contain F in %PDF header.');
     console.log(`PASS [PDF Export]: ${pdfRes.filename} (${pdfBytes.length} bytes).`);
 
-    // 2. Verify empty-filter PDF export throws validation error
+    // 2. Verify daily-filter PDF export (3-arg backwards-compatible overload)
+    const sampleDate = (data.entries && data.entries.length > 0 && data.entries[0].date) ? data.entries[0].date : todayIso;
+    const dailyPdfRes = exportDonationViewPdf(targetMonth, 'ALL', sampleDate);
+    assertTrue_(Boolean(dailyPdfRes && dailyPdfRes.filename && dailyPdfRes.base64), 'Daily PDF export must return filename and base64.');
+    assertTrue_(dailyPdfRes.filename.indexOf(sampleDate) !== -1, `Expected daily PDF filename to contain ${sampleDate}, got: ${dailyPdfRes.filename}`);
+    console.log(`PASS [Daily PDF Export]: ${dailyPdfRes.filename}.`);
+
+    // 3. Verify empty-filter and invalid-date PDF exports throw validation errors
     assertThrows_(function () {
       exportDonationViewPdf('1900-01', 'ALL');
     }, 'Empty-filter PDF export should throw a validation error.');
-    console.log('PASS [PDF Empty Filter Validation]: Rejected 1900-01 cleanly.');
+    assertThrows_(function () {
+      exportDonationViewPdf(targetMonth, 'ALL', '2026-02-31');
+    }, 'Invalid calendar date PDF export should throw a validation error.');
+    console.log('PASS [PDF Empty/Invalid Filter Validation]: Rejected cleanly.');
 
     console.log('=== ALL PDF EXPORT TESTS PASSED ===');
   } catch (err) {
@@ -413,4 +424,36 @@ function testSecurityAndEdgeCases() {
   console.log('PASS [Input Length Bounds]');
 
   console.log('=== ALL SECURITY & EDGE-CASE TESTS PASSED ===');
+}
+
+/**
+ * Verifies ALLOWED_USERS parsing, case-insensitive normalization, and Access Denied HTML escaping.
+ * Select "testAccessControl" in the Apps Script editor and click Run.
+ */
+function testAccessControl() {
+  console.log('=== Starting testAccessControl ===');
+
+  const parsed = getAllowedUsers_({ ALLOWED_USERS: ' Test@Gmail.com , test2@gmail.com, ,invalid ' });
+  assertEquals_(parsed.length, 2, 'Only valid comma-separated emails should be parsed.');
+  assertEquals_(parsed[0], 'test@gmail.com', 'First email must be trimmed and lowercased.');
+  assertEquals_(parsed[1], 'test2@gmail.com', 'Second email must be trimmed and lowercased.');
+
+  const empty = getAllowedUsers_({ ALLOWED_USERS: '   ' });
+  assertEquals_(empty.length, 0, 'Blank ALLOWED_USERS must parse to empty array.');
+
+  const deniedHtml = buildAccessDeniedHtml_('[ACCESS_DENIED] Access is not available for <script>x</script>@gmail.com. Please connect with the Jai Jagannath Admin Team.', '<script>x</script>@gmail.com');
+  assertTrue_(deniedHtml.indexOf('Jai Jagannath Admin Team') !== -1, 'Access denied page must mention Jai Jagannath Admin Team.');
+  assertTrue_(deniedHtml.indexOf('<script>x</script>') === -1, 'Access denied page must escape HTML in user email.');
+  assertTrue_(deniedHtml.indexOf('ACCESS_DENIED') === -1, 'Internal prefix must be stripped from user-facing HTML.');
+
+  const activeUser = safeGetUserEmail_(Session.getActiveUser());
+  if (activeUser) {
+    const auth = requireAuthorizedUser_({ ALLOWED_USERS: activeUser + ', other@gmail.com' });
+    assertEquals_(auth.email, activeUser, 'Listed active user should be authorized.');
+    assertThrows_(function () {
+      requireAuthorizedUser_({ ALLOWED_USERS: 'not-the-caller@example.com' });
+    }, 'Unlisted user must be rejected when ALLOWED_USERS is configured.');
+  }
+
+  console.log('=== ALL ACCESS CONTROL TESTS PASSED ===');
 }
