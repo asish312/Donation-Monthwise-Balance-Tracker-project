@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {makeSnapshot} from './demo-fixture.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)),out=path.join(root,'dist','donation-demo');
-let html=await readFile(path.join(root,'Index.html'),'utf8');
+let html=await readFile(path.join(root,'src','Index.html'),'utf8');
 const replace=(a,b)=>{assert.equal(html.split(a).length,2,'Template changed: '+a);html=html.replace(a,()=>b);};
 replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' https://cdn.jsdelivr.net; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; connect-src \'self\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'"><script src="./demo-adapter.js"></script>');
 replace('<body>','<body><aside role="note" style="padding:10px 14px;background:#292315;color:#ffdf91;font-size:13px;line-height:1.5;text-align:center">PUBLIC DEMO · Entirely fictional donor records · Read-only · <a style="color:inherit;text-decoration:underline" href="https://github.com/asish312/Donation-Monthwise-Balance-Tracker-project">Source &amp; private setup</a></aside>');

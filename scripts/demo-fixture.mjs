@@ -20,7 +20,7 @@ export function makeEntries(now=new Date()){
   return entries;
 }
 export async function makeSnapshot(now=new Date()){
-  const source=await readFile(new URL('../Code.gs',import.meta.url),'utf8');
+  const source=await readFile(new URL('../src/Code.gs',import.meta.url),'utf8');
   const ctx=vm.createContext({entries:makeEntries(now),donorTypes:[...donorTypes]});
   vm.runInContext(source,ctx,{timeout:1000,filename:'Code.gs'});
   // Execute only the existing pure aggregation function, with no Google services injected.

@@ -39,11 +39,34 @@ Managing temple, community, or trust donations across paper ledgers and spreadsh
 
 ```mermaid
 flowchart LR
-    U["📱 Mobile / Desktop User<br/>(Senior-Friendly Web App)"] -->|google.script.run| B["⚙️ Code.gs Backend<br/>(Apps Script V8)"]
+    U["📱 Mobile / Desktop User<br/>(Senior-Friendly Web App)"] -->|google.script.run| B["⚙️ src/Code.gs Backend<br/>(Apps Script V8)"]
     B -->|LockService + Sl No Guard| V["🛡️ Validation & Sanitization<br/>(Date, Bounds, Formula Injection)"]
     V -->|Read / Write| S[("📗 Google Sheets<br/>Donations Entry & Analytics")]
-    B -->|HTML-to-PDF Engine| P["📄 A4 Monthly PDF Statement"]
+    B -->|HTML-to-PDF Engine| P["📄 A4 Monthly/Daily PDF Statement"]
     P -->|Base64 Download| U
+```
+
+## 📁 Project Structure
+
+```text
+├── src/
+│   ├── Code.gs                                    # Apps Script backend (auth, CRUD, analytics, A4 PDF)
+│   ├── Index.html                                 # Senior-friendly web app UI, 6 charts & print export
+│   └── appsscript.json                            # Apps Script manifest
+├── templates/
+│   └── Donation & Monthwise Balance Tracker.xlsx  # Starter Google Sheets / Excel workbook
+├── scripts/
+│   ├── build-demo.mjs                             # Builds read-only GitHub Pages demo
+│   ├── demo-adapter.js                            # Client mock adapter for public demo
+│   └── demo-fixture.mjs                           # Fictional reconciled dataset generator
+├── tests/
+│   ├── public-demo.test.mjs                       # Automated Node tests for demo aggregation & guardrails
+│   └── apps-script/
+│       └── test.gs                                # Apps Script live CRUD, auth & PDF test suites
+├── .github/workflows/public-demo.yml              # GitHub Pages build & deploy workflow
+├── LICENSES/previous-MIT.txt                      # Prior MIT release notice
+├── LICENSE                                        # GPL-3.0-only
+└── README.md
 ```
 
 ---
@@ -70,7 +93,7 @@ flowchart LR
 <details open>
 <summary><strong>Step 1: Import the Spreadsheet Template</strong></summary>
 
-1. Upload `Donation & Monthwise Balance Tracker.xlsx` to Google Drive.
+1. Upload `templates/Donation & Monthwise Balance Tracker.xlsx` to Google Drive.
 2. Open it in Google Sheets and click **File → Save as Google Sheets**.
 3. Copy the **Spreadsheet ID** from the URL:
    ```text
@@ -83,10 +106,10 @@ flowchart LR
 <summary><strong>Step 2: Set Up Google Apps Script</strong></summary>
 
 1. In your Google Sheet, click **Extensions → Apps Script**.
-2. Replace `Code.gs` with the `Code.gs` file from this repository.
-3. Add a new HTML file named `Index` (`Index.html`) and paste the contents of `Index.html`.
-4. Add a new script file named `test` (`test.gs`) and paste the contents of `test.gs`.
-5. *(Optional)* Enable **Project Settings → Show "appsscript.json" manifest file** and paste `appsscript.json`.
+2. Replace `Code.gs` with `src/Code.gs` from this repository.
+3. Add a new HTML file named `Index` (`Index.html`) and paste the contents of `src/Index.html`.
+4. Add a new script file named `test` (`test.gs`) and paste the contents of `tests/apps-script/test.gs`.
+5. *(Optional)* Enable **Project Settings → Show "appsscript.json" manifest file** and paste `src/appsscript.json`.
 
 </details>
 
@@ -120,7 +143,7 @@ Go to **Project Settings → Script Properties → Add script property** and set
 ## 📗 Spreadsheet Schema
 
 <details>
-<summary><strong>Click to view all 4 tabs in <code>Donation &amp; Monthwise Balance Tracker.xlsx</code></strong></summary>
+<summary><strong>Click to view all 4 tabs in <code>templates/Donation &amp; Monthwise Balance Tracker.xlsx</code></strong></summary>
 
 1. **`Donations Entry`** — Master ledger (`B1:I1`):
    - `Sl No` | `Date` (`YYYY-MM-DD`) | `Name of the Donor with Address` | `Cash Donated` | `Through Bank / UPI/ Net Banking` | `Total Donated` | `Remarks` | `Donor Type`
@@ -169,7 +192,7 @@ Add all four required keys (`SPREADSHEET_ID`, `SHEET_ENTRIES`, `DATA_START_ROW`,
 <details>
 <summary><strong>Can I use the Excel file offline without Google Sheets?</strong></summary>
 
-Yes! All formulas in `Donation & Monthwise Balance Tracker.xlsx` use standard `SUMIFS`, `COUNTIFS`, `EDATE`, and `EOMONTH`—no Google-Sheets-only `ARRAYFORMULA` or broken `__xludf.DUMMYFUNCTION` wrappers.
+Yes! All formulas in `templates/Donation & Monthwise Balance Tracker.xlsx` use standard `SUMIFS`, `COUNTIFS`, `EDATE`, and `EOMONTH`—no Google-Sheets-only `ARRAYFORMULA` or broken `__xludf.DUMMYFUNCTION` wrappers.
 </details>
 
 ---

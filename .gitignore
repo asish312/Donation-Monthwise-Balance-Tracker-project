@@ -15,3 +15,7 @@ Thumbs.db
 # Temporary Office Lock Files
 ~$*.xlsx
 ~$*.xls
+
+# Generated Demo Build
+dist/
+node_modules/
