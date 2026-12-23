@@ -2687,7 +2687,7 @@
         return 'The tracker is not fully configured yet. Please contact the ' + ADMIN_TEAM_NAME + '.';
       }
       if (/You do not have permission|Authorization/i.test(raw)) {
-        return 'You do not have permission to complete this action. Please sign in with an authorized account or contact the ' + ADMIN_TEAM_NAME + '.';
+        return 'Permission needed: ' + raw + ' (Ask the ' + ADMIN_TEAM_NAME + ' to verify Google Sheet sharing and re-approve app permissions.)';
       }
       return raw;
     }
