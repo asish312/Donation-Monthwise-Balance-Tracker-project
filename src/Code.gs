@@ -166,6 +166,80 @@ function normalizeEmail_(email) {
 }
 
 /**
+ * Reads boolean Script Property ENABLE_EMAIL_OTP.
+ * Defaults to true when unset so existing OTP deployments keep working safely.
+ * Set ENABLE_EMAIL_OTP = false for simple ALLOWED_USERS email login (no OTP email).
+ * @param {Object<string, string>} props Script properties map.
+ * @returns {boolean}
+ * @private
+ */
+function isEmailOtpEnabled_(props) {
+  const raw = props && props.ENABLE_EMAIL_OTP !== undefined
+    ? String(props.ENABLE_EMAIL_OTP).trim().toLowerCase()
+    : '';
+  if (!raw) return true;
+  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
+}
+
+/**
+ * Returns non-sensitive authentication mode config for the login screen.
+ * @returns {{otpEnabled: boolean}}
+ */
+function getAuthConfig() {
+  try {
+    const props = readScriptProperties_();
+    return { otpEnabled: isEmailOtpEnabled_(props) };
+  } catch (err) {
+    logEvent_('ERROR', 'GET_AUTH_CONFIG_FAILED', err && err.message ? err.message : String(err));
+    return { otpEnabled: true };
+  }
+}
+
+/**
+ * Simple allowlist login used ONLY when Script Property ENABLE_EMAIL_OTP is false.
+ * Strictly blocked when ENABLE_EMAIL_OTP is true so OTP cannot be bypassed.
+ * @param {string} rawEmail User-entered email address.
+ * @returns {{token: string, email: string, expiresAt: number}}
+ */
+function loginWithEmail(rawEmail) {
+  try {
+    const props = readScriptProperties_();
+    if (isEmailOtpEnabled_(props)) {
+      logEvent_('WARN', 'SIMPLE_LOGIN_BLOCKED', 'Attempted simple login while ENABLE_EMAIL_OTP=true', { props: props });
+      throw validationError_('Email OTP verification is enabled. Please request a 6-digit verification code.');
+    }
+
+    const email = normalizeEmail_(rawEmail);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw validationError_('Please enter a valid email address.');
+    }
+
+    const allowedUsers = getAllowedUsers_(props);
+    if (allowedUsers.length === 0) {
+      logEvent_('WARN', 'SIMPLE_LOGIN_DENIED_EMPTY_LIST', 'ALLOWED_USERS not configured', { userEmail: email, props: props });
+      throw authError_(
+        'Access is not configured yet (ALLOWED_USERS is empty). Please connect with the ' + ADMIN_TEAM_NAME + '.',
+        email
+      );
+    }
+
+    if (allowedUsers.indexOf(email) === -1) {
+      logEvent_('WARN', 'SIMPLE_LOGIN_DENIED_NOT_LISTED', 'Unlisted email tried simple login', { userEmail: email, props: props });
+      throw authError_(
+        'You do not have access with ' + email + '. Please connect with the ' + ADMIN_TEAM_NAME + ' to request access.',
+        email
+      );
+    }
+
+    const session = issueSessionToken_(email, props);
+    logEvent_('INFO', 'SIMPLE_LOGIN_SUCCESS', 'Issued 30-day session token (OTP disabled)', { userEmail: email, props: props });
+    return session;
+  } catch (err) {
+    handleServerError_('SIMPLE_LOGIN', err, 'Unable to sign in right now.');
+  }
+}
+
+/**
  * Parses comma-separated emails from ALLOWED_USERS Script Property.
  * @param {Object<string, string>} props Script properties map.
  * @returns {Array<string>}
@@ -315,21 +389,26 @@ function authorizeApp() {
   const props = readScriptProperties_();
   const cfg = getConfig_(props);
   const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
-  const quota = MailApp.getRemainingDailyQuota();
+  const otpEnabled = isEmailOtpEnabled_(props);
   const allowed = getAllowedUsers_(props);
   getOrCreateAuthSecret_(props);
-  logEvent_('INFO', 'AUTHORIZE_APP', 'OK | sheet="' + ss.getName() + '" | mailQuota=' + quota + ' | allowedUsers=' + allowed.length, { props: props });
+  let mailInfo = 'skipped (ENABLE_EMAIL_OTP=false)';
+  if (otpEnabled) {
+    mailInfo = String(MailApp.getRemainingDailyQuota());
+  }
+  logEvent_('INFO', 'AUTHORIZE_APP', 'OK | otpEnabled=' + otpEnabled + ' | sheet="' + ss.getName() + '" | mailQuota=' + mailInfo + ' | allowedUsers=' + allowed.length, { props: props });
 }
 
 /**
- * Diagnostic helper to inspect ALLOWED_USERS count, Mail quota, and Sheet access.
+ * Diagnostic helper to inspect auth mode, ALLOWED_USERS count, Mail quota, and Sheet access.
  * Never prints other users' emails.
  */
 function debugAuthStatus() {
   const props = readScriptProperties_();
+  const otpEnabled = isEmailOtpEnabled_(props);
   const allowedUsers = getAllowedUsers_(props);
   let sheetStatus = 'NOT CHECKED';
-  let mailQuota = 'UNKNOWN';
+  let mailQuota = otpEnabled ? 'UNKNOWN' : 'N/A (OTP disabled)';
   try {
     const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
@@ -337,13 +416,16 @@ function debugAuthStatus() {
   } catch (err) {
     sheetStatus = 'ERROR: ' + (err && err.message ? err.message : err);
   }
-  try {
-    mailQuota = String(MailApp.getRemainingDailyQuota());
-  } catch (err) {
-    mailQuota = 'ERROR: ' + (err && err.message ? err.message : err);
+  if (otpEnabled) {
+    try {
+      mailQuota = String(MailApp.getRemainingDailyQuota());
+    } catch (err) {
+      mailQuota = 'ERROR: ' + (err && err.message ? err.message : err);
+    }
   }
   console.log(
-    'debugAuthStatus | authMode=EMAIL_OTP | allowedUsersCount=' + allowedUsers.length +
+    'debugAuthStatus | authMode=' + (otpEnabled ? 'EMAIL_OTP' : 'SIMPLE_ALLOWLIST') +
+    ' | allowedUsersCount=' + allowedUsers.length +
     ' | hasAuthSecret=' + Boolean(props.AUTH_SECRET) +
     ' | mailQuotaRemaining=' + mailQuota +
     ' | sheetAccess=' + sheetStatus
@@ -399,6 +481,9 @@ function requestLoginOtp(rawEmail) {
     }
 
     const props = readScriptProperties_();
+    if (!isEmailOtpEnabled_(props)) {
+      throw validationError_('Email OTP is turned off. Please use simple email sign in.');
+    }
     const allowedUsers = getAllowedUsers_(props);
 
     if (allowedUsers.length === 0) {
@@ -476,6 +561,9 @@ function verifyLoginOtp(rawEmail, rawCode) {
     }
 
     const props = readScriptProperties_();
+    if (!isEmailOtpEnabled_(props)) {
+      throw validationError_('Email OTP is turned off. Please use simple email sign in.');
+    }
     const allowedUsers = getAllowedUsers_(props);
     if (allowedUsers.indexOf(email) === -1) {
       throw authError_(

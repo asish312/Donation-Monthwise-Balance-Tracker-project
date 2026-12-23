@@ -124,7 +124,8 @@ Go to **Project Settings → Script Properties → Add script property** and set
 | `SHEET_ENTRIES` | `Donations Entry` | Exact name of the ledger tab |
 | `DATA_START_ROW` | `2` | First data row below headers (`>= 2`) |
 | `DONOR_TYPES` | `Individual,Organization / Business,Hundi,Anonymous` | Comma-separated donor categories |
-| `ALLOWED_USERS` | `test@gmail.com,test2@gmail.com` | Comma-separated authorized Google account emails (case-insensitive). Unauthorized users see an Access Restricted page directing them to the Jai Jagannath Admin Team. |
+| `ALLOWED_USERS` | `test@gmail.com,test2@gmail.com` | Comma-separated authorized Google account emails (case-insensitive). Unauthorized users see an Access Denied message directing them to the Jai Jagannath Admin Team. |
+| `ENABLE_EMAIL_OTP` | `true` or `false` | Optional boolean flag (defaults to `true`). `true` = 6-digit Email OTP verification before granting a 30-day session; `false` = simple one-step email allowlist login (no email sent). |
 
 </details>
 

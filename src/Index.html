@@ -2631,6 +2631,7 @@
     const PRINT_SUBTITLE_STORAGE_KEY = 'dbt_print_subtitle';
     const AUTH_TOKEN_STORAGE_KEY = 'dbt_auth_token';
     let currentAuthToken = '';
+    let isOtpModeEnabled = true;
     let otpPendingEmail = '';
     let otpResendTimer = null;
     let otpCooldownLeft = 0;
@@ -2898,6 +2899,34 @@
       el.textContent = msg;
     }
 
+    function applyAuthModeUi(otpEnabled) {
+      isOtpModeEnabled = Boolean(otpEnabled);
+      const sub = document.getElementById('authGateSubtitle');
+      const btn = document.getElementById('authSendOtpBtn');
+      const emailForm = document.getElementById('authEmailForm');
+      const isEmailStepVisible = !emailForm || emailForm.style.display !== 'none';
+      if (isEmailStepVisible && sub) {
+        sub.textContent = isOtpModeEnabled
+          ? "Enter your authorized email address. We'll send a 6-digit verification code — no password needed."
+          : 'Enter your authorized email address to open the tracker.';
+      }
+      if (btn && !btn.disabled) {
+        btn.textContent = isOtpModeEnabled ? 'Send Verification Code' : 'Sign In';
+      }
+    }
+
+    function syncAuthModeFromServer() {
+      if (isPublicDemoMode()) return;
+      google.script.run
+        .withSuccessHandler(function (cfg) {
+          applyAuthModeUi(cfg ? cfg.otpEnabled : true);
+        })
+        .withFailureHandler(function () {
+          // Keep safe default (OTP mode) if config check fails
+        })
+        .getAuthConfig();
+    }
+
     function openAuthGate(message, isInfo) {
       const gate = document.getElementById('authGateOverlay');
       if (!gate) return;
@@ -2906,6 +2935,7 @@
       resetOtpToEmailStep();
       showAuthAlert(message || '', Boolean(isInfo));
       gate.classList.add('open');
+      syncAuthModeFromServer();
       const input = document.getElementById('authEmailInput');
       if (input) setTimeout(function () { input.focus(); }, 60);
     }
@@ -2925,7 +2955,15 @@
       const resendBtn = document.getElementById('authResendBtn');
       if (emailForm) emailForm.style.display = 'flex';
       if (codeForm) codeForm.style.display = 'none';
-      if (sub) sub.textContent = "Enter your authorized email address. We'll send a 6-digit verification code — no password needed.";
+      if (sub) {
+        sub.textContent = isOtpModeEnabled
+          ? "Enter your authorized email address. We'll send a 6-digit verification code — no password needed."
+          : 'Enter your authorized email address to open the tracker.';
+      }
+      const sendBtn = document.getElementById('authSendOtpBtn');
+      if (sendBtn && !sendBtn.disabled) {
+        sendBtn.textContent = isOtpModeEnabled ? 'Send Verification Code' : 'Sign In';
+      }
       if (resendBtn) {
         resendBtn.disabled = false;
         resendBtn.textContent = 'Resend Code';
@@ -2960,19 +2998,45 @@
       if (!email) return;
 
       const btn = document.getElementById('authSendOtpBtn');
+      const defaultBtnLabel = isOtpModeEnabled ? 'Send Verification Code' : 'Sign In';
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Sending code...';
+        btn.textContent = isOtpModeEnabled ? 'Sending code...' : 'Signing in...';
       }
       showAuthAlert('');
       setLoadingBar(true);
+
+      if (!isOtpModeEnabled) {
+        google.script.run
+          .withSuccessHandler(function (session) {
+            setLoadingBar(false);
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = defaultBtnLabel;
+            }
+            saveStoredAuthToken(session.token);
+            closeAuthGate();
+            showToast('Welcome, ' + formatGreetingName(session.email) + '!');
+            loadData();
+          })
+          .withFailureHandler(function (err) {
+            setLoadingBar(false);
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = defaultBtnLabel;
+            }
+            showAuthAlert(formatFriendlyError(err, 'Unable to sign in. Please try again.'));
+          })
+          .loginWithEmail(email);
+        return;
+      }
 
       google.script.run
         .withSuccessHandler(function (res) {
           setLoadingBar(false);
           if (btn) {
             btn.disabled = false;
-            btn.textContent = 'Send Verification Code';
+            btn.textContent = defaultBtnLabel;
           }
           otpPendingEmail = (res && res.email) ? res.email : email;
           document.getElementById('authEmailForm').style.display = 'none';
@@ -2988,7 +3052,7 @@
           setLoadingBar(false);
           if (btn) {
             btn.disabled = false;
-            btn.textContent = 'Send Verification Code';
+            btn.textContent = defaultBtnLabel;
           }
           showAuthAlert(formatFriendlyError(err, 'Unable to send verification code. Please try again.'));
         })
