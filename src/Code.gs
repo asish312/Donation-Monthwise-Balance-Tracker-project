@@ -9,6 +9,126 @@ const MAX_REMARKS_LEN = 500;
 const LOCK_TIMEOUT_MS = 15000;
 const ADMIN_TEAM_NAME = 'Jai Jagannath Admin Team';
 const ACCESS_DENIED_PREFIX = '[ACCESS_DENIED] ';
+const MAX_CLIENT_LOG_LEN = 400;
+
+/**
+ * Generates a short human-readable reference ID for correlating user errors with Cloud Logs.
+ * @returns {string}
+ * @private
+ */
+function makeErrorRef_() {
+  return 'ERR-' + Math.floor(1000 + Math.random() * 9000) + '-' + Date.now().toString(36).slice(-4).toUpperCase();
+}
+
+/**
+ * Writes a structured single-line log to Apps Script Cloud Logs (Executions tab)
+ * and optionally appends a row to the sheet configured by Script Property AUDIT_LOG_SHEET.
+ * Never throws, so logging failures can never break user workflows.
+ * @param {string} level 'INFO' | 'WARN' | 'ERROR'
+ * @param {string} action Short action identifier.
+ * @param {string} message Human-readable details.
+ * @param {Object=} meta Optional metadata (userEmail, ref, extra).
+ * @private
+ */
+function logEvent_(level, action, message, meta) {
+  try {
+    const lvl = String(level || 'INFO').toUpperCase();
+    const info = meta || {};
+    const parts = [
+      '[' + lvl + ']',
+      '[' + String(action || 'APP') + ']',
+      info.ref ? ('ref=' + info.ref) : '',
+      info.userEmail ? ('user=' + info.userEmail) : '',
+      String(message || '')
+    ].filter(Boolean);
+    const line = parts.join(' | ');
+
+    if (lvl === 'ERROR') {
+      console.error(line);
+    } else if (lvl === 'WARN') {
+      console.warn(line);
+    } else {
+      console.log(line);
+    }
+
+    // Optional persistent sheet Audit Log (only if AUDIT_LOG_SHEET property is explicitly set)
+    if (info.props && info.props.AUDIT_LOG_SHEET && info.props.SPREADSHEET_ID) {
+      appendAuditLogRow_(info.props, lvl, action, info.userEmail || '', info.ref || '', message);
+    }
+  } catch (ignore) {
+    // Logging must never interrupt execution
+  }
+}
+
+/**
+ * Best-effort append to an optional Audit Log sheet tab.
+ * Silently skips if caller only has View access to the Google Sheet.
+ * @private
+ */
+function appendAuditLogRow_(props, level, action, userEmail, ref, message) {
+  try {
+    const logSheetName = String(props.AUDIT_LOG_SHEET || '').trim();
+    const ssId = String(props.SPREADSHEET_ID || '').trim();
+    if (!logSheetName || !ssId) return;
+    const ss = SpreadsheetApp.openById(ssId);
+    let sheet = ss.getSheetByName(logSheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(logSheetName);
+      sheet.appendRow(['Timestamp', 'Level', 'Action', 'User', 'Ref', 'Message']);
+    }
+    const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+    const ts = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss');
+    const safeMsg = sanitizeCellText_(String(message || '').slice(0, 500));
+    sheet.appendRow([ts, level, action, userEmail || '(unknown)', ref || '', safeMsg]);
+  } catch (ignore) {
+    // View-only users or locked sheets cannot write audit rows; Cloud Logs still capture everything
+  }
+}
+
+/**
+ * Handles errors consistently across RPC functions: logs full details with a reference ID
+ * and rethrows a clean, user-friendly error message without exposing internal stack traces.
+ * @param {string} action RPC function name.
+ * @param {Error} err Caught error.
+ * @param {string} fallbackMsg Friendly fallback message.
+ * @param {string=} userEmail Authenticated caller email if known.
+ * @param {Object=} props Preloaded Script Properties map if available.
+ * @private
+ */
+function handleServerError_(action, err, fallbackMsg, userEmail, props) {
+  if (err && err.isAuthError) {
+    logEvent_('WARN', action + '_AUTH_DENIED', err.message, { userEmail: err.userEmail || userEmail || '', props: props });
+    throw new Error(err.message);
+  }
+  if (err && err.isValidationError) {
+    logEvent_('WARN', action + '_VALIDATION', err.message, { userEmail: userEmail || '', props: props });
+    throw new Error(err.message);
+  }
+  const ref = makeErrorRef_();
+  const detail = err && err.stack ? err.stack : String(err || '');
+  logEvent_('ERROR', action + '_FAILED', detail, { ref: ref, userEmail: userEmail || '', props: props });
+  const rawMsg = err && err.message ? String(err.message) : fallbackMsg;
+  throw new Error(rawMsg + ' (Ref: ' + ref + '). If this persists, contact the ' + ADMIN_TEAM_NAME + ' with this reference.');
+}
+
+/**
+ * Optional client-side error reporter so frontend issues (PDF, PNG, print, runtime)
+ * are recorded inside Apps Script Cloud Logs with context.
+ * @param {string} level 'WARN' | 'ERROR' | 'INFO'
+ * @param {string} context Short label (e.g., 'CLIENT_RUNTIME', 'PRINT_ERROR').
+ * @param {string} message Error description.
+ */
+function logClientEvent(level, context, message) {
+  try {
+    const activeInfo = safeReadSessionEmail_(function () { return Session.getActiveUser(); });
+    const safeLvl = (level === 'ERROR' || level === 'WARN') ? level : 'INFO';
+    const safeCtx = String(context || 'CLIENT').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'CLIENT';
+    const safeMsg = String(message || '').replace(/[\r\n]+/g, ' ').slice(0, MAX_CLIENT_LOG_LEN);
+    logEvent_(safeLvl, 'CLIENT_' + safeCtx, safeMsg, { userEmail: activeInfo.email || '(unverified)' });
+  } catch (ignore) {
+    // Never fail client calls due to logging
+  }
+}
 
 /**
  * Safely reads all Script Properties once per request.
@@ -233,6 +353,22 @@ function requireAuthorizedUser_(preloadedProps) {
 }
 
 /**
+ * Safely retrieves the deployed Web App URL so "Switch Google Account" returns
+ * the user directly back to this app instead of dumping them on myaccount.google.com.
+ * @returns {string}
+ * @private
+ */
+function safeGetWebAppUrl_() {
+  try {
+    return (typeof ScriptApp !== 'undefined' && ScriptApp.getService)
+      ? String(ScriptApp.getService().getUrl() || '').trim()
+      : '';
+  } catch (ignore) {
+    return '';
+  }
+}
+
+/**
  * Builds a clean, accessible, senior-friendly Access Denied HTML page showing
  * who attempted access, exact denial status, reason, and helpful next step.
  * Never reveals other users' emails.
@@ -258,6 +394,10 @@ function buildAccessDeniedHtml_(rawMessage, userEmail, diagnostics) {
   const allowlistStatus = (typeof diag.allowedCount === 'number')
     ? (diag.allowedCount > 0 ? ('Configured (' + diag.allowedCount + (diag.allowedCount === 1 ? ' user)' : ' users)')) : 'Not configured (0 users)')
     : 'Checked on server';
+  const appUrl = safeGetWebAppUrl_();
+  const switchBtnHtml = appUrl
+    ? '<a class="btn btn-primary" href="' + escapeXml_('https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(appUrl)) + '" target="_top" rel="noopener noreferrer">Switch Google Account</a>'
+    : '';
 
   return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -306,8 +446,8 @@ function buildAccessDeniedHtml_(rawMessage, userEmail, diagnostics) {
       '</div>' +
       '<div class="hint"><strong>What to try:</strong> ' + hintText + '</div>' +
       '<div class="actions">' +
-        '<a class="btn btn-primary" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener noreferrer">Switch Google Account</a>' +
-        '<button type="button" class="btn btn-ghost" onclick="window.location.reload()">Try Again</button>' +
+        switchBtnHtml +
+        '<button type="button" class="btn ' + (appUrl ? 'btn-ghost' : 'btn-primary') + '" onclick="window.location.reload()">Try Again</button>' +
       '</div>' +
       '<p class="foot">' + escapeXml_(ADMIN_TEAM_NAME) + ' &bull; Donation &amp; Balance Tracker</p>' +
     '</main></body></html>';
@@ -417,16 +557,21 @@ function doGet() {
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
     if (err && err.isAuthError) {
+      logEvent_('WARN', 'DO_GET_AUTH_DENIED', err.message, { userEmail: err.userEmail || '' });
       return HtmlService.createHtmlOutput(buildAccessDeniedHtml_(err.message, err.userEmail, err.diagnostics))
         .setTitle('Access Denied — Donation & Balance Tracker')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
-    console.error('doGet failed: ' + (err && err.stack ? err.stack : err));
+    const ref = makeErrorRef_();
+    logEvent_('ERROR', 'DO_GET_FAILED', err && err.stack ? err.stack : String(err || ''), { ref: ref });
     return HtmlService.createHtmlOutput(
-      '<!DOCTYPE html><html><body style="font-family:sans-serif;padding:24px;background:#090e1a;color:#f8fafc;">' +
-      '<h2>Unable to load Donation &amp; Balance Tracker</h2>' +
-      '<p>A temporary issue occurred while opening the tracker. Please try again shortly or contact the ' + escapeXml_(ADMIN_TEAM_NAME) + '.</p>' +
-      '</body></html>'
+      '<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;padding:24px;background:#090e1a;color:#f8fafc;">' +
+      '<div style="max-width:500px;margin:40px auto;background:#111827;border:1.5px solid #f87171;border-radius:16px;padding:24px;text-align:center;">' +
+      '<h2 style="margin:0 0 10px;">Unable to load Donation &amp; Balance Tracker</h2>' +
+      '<p style="color:#e2e8f0;line-height:1.5;">A temporary error occurred while opening the tracker. Please try again shortly or contact the ' + escapeXml_(ADMIN_TEAM_NAME) + '.</p>' +
+      '<p style="font-size:13px;color:#fcd34d;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 12px;">Error Reference: <strong>' + escapeXml_(ref) + '</strong></p>' +
+      '<button type="button" onclick="window.location.reload()" style="margin-top:10px;padding:10px 18px;border:none;border-radius:10px;background:#4338ca;color:#fff;font-weight:700;cursor:pointer;">Try Again</button>' +
+      '</div></body></html>'
     ).setTitle('Application Error').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
 }
@@ -509,19 +654,17 @@ function buildAppData_(ss, cfg) {
  * @returns {Object} Structured entries, summary KPIs, monthly breakdown, donor-type breakdown, and currentUser.
  */
 function getAppData() {
+  let auth = null;
   try {
-    const auth = requireAuthorizedUser_();
+    auth = requireAuthorizedUser_();
     const cfg = getConfig_(auth.props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const payload = buildAppData_(ss, cfg);
     payload.currentUser = auth.email;
+    logEvent_('INFO', 'GET_APP_DATA', 'Loaded ' + payload.summary.totalCount + ' entries', { userEmail: auth.email, props: auth.props });
     return payload;
   } catch (err) {
-    if (err && err.isAuthError) {
-      throw new Error(err.message);
-    }
-    console.error('getAppData failed: ' + (err && err.stack ? err.stack : err));
-    throw new Error(err && err.message ? err.message : 'Failed to load tracker data.');
+    handleServerError_('GET_APP_DATA', err, 'Failed to load tracker data.', auth ? auth.email : '', auth ? auth.props : null);
   }
 }
 
@@ -533,8 +676,9 @@ function getAppData() {
  * @returns {{filename: string, base64: string}} Base64-encoded PDF file payload
  */
 function exportDonationViewPdf(monthKey, donorType, dateFilter) {
+  let auth = null;
   try {
-    const auth = requireAuthorizedUser_();
+    auth = requireAuthorizedUser_();
     const selectedMonth = String(monthKey || 'ALL').trim();
     const selectedType = String(donorType || 'ALL').trim();
     const selectedDate = String(dateFilter || '').trim();
@@ -740,18 +884,13 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
     const pdfBlob = Utilities.newBlob(html, 'text/html', 'summary.html').getAs('application/pdf');
     pdfBlob.setName(filename);
 
-    console.log('exportDonationViewPdf: Generated ' + filename + ' with ' + filtered.length + ' rows.');
+    logEvent_('INFO', 'EXPORT_PDF', 'Generated ' + filename + ' (' + filtered.length + ' rows)', { userEmail: auth.email, props: auth.props });
     return {
       filename: filename,
       base64: Utilities.base64Encode(pdfBlob.getBytes())
     };
   } catch (err) {
-    if (err && err.isValidationError) {
-      console.warn('exportDonationViewPdf validation warning: ' + err.message);
-    } else {
-      console.error('exportDonationViewPdf failed: ' + (err && err.stack ? err.stack : err));
-    }
-    throw new Error(err && err.message ? err.message : 'Failed to generate PDF.');
+    handleServerError_('EXPORT_PDF', err, 'Failed to generate PDF.', auth ? auth.email : '', auth ? auth.props : null);
   }
 }
 
@@ -762,8 +901,9 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
  */
 function addDonation(payload) {
   let lock = null;
+  let auth = null;
   try {
-    const auth = requireAuthorizedUser_();
+    auth = requireAuthorizedUser_();
     const cfg = getConfig_(auth.props);
     const clean = validatePayload_(payload, cfg.donorTypes);
     lock = acquireScriptLock_();
@@ -771,14 +911,12 @@ function addDonation(payload) {
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     appendDonationRow_(ss, clean, cfg);
     SpreadsheetApp.flush();
-    return buildAppData_(ss, cfg);
+    logEvent_('INFO', 'ADD_DONATION', 'Added total=' + (clean.cash + clean.bank) + ' type=' + clean.donorType, { userEmail: auth.email, props: auth.props });
+    const data = buildAppData_(ss, cfg);
+    data.currentUser = auth.email;
+    return data;
   } catch (err) {
-    if (err && err.isValidationError) {
-      console.warn('addDonation validation warning: ' + err.message);
-    } else {
-      console.error('addDonation failed: ' + (err && err.stack ? err.stack : err));
-    }
-    throw new Error(err && err.message ? err.message : 'Failed to add donation.');
+    handleServerError_('ADD_DONATION', err, 'Failed to add donation.', auth ? auth.email : '', auth ? auth.props : null);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();
@@ -793,8 +931,9 @@ function addDonation(payload) {
  */
 function updateDonation(payload) {
   let lock = null;
+  let auth = null;
   try {
-    const auth = requireAuthorizedUser_();
+    auth = requireAuthorizedUser_();
     const cfg = getConfig_(auth.props);
     const rowNumber = Number(payload && payload.rowNumber);
     if (!Number.isInteger(rowNumber) || rowNumber < cfg.dataStartRow) {
@@ -835,15 +974,12 @@ function updateDonation(payload) {
     sheet.getRange(rowNumber, 3, 1, 7).setValues([rowValues]);
     sheet.getRange(rowNumber, 3).setNumberFormat('yyyy-mm-dd');
     SpreadsheetApp.flush();
-    console.log('updateDonation: Updated donation at row ' + rowNumber + '.');
-    return buildAppData_(ss, cfg);
+    logEvent_('INFO', 'UPDATE_DONATION', 'Updated row=' + rowNumber + ' total=' + (clean.cash + clean.bank), { userEmail: auth.email, props: auth.props });
+    const data = buildAppData_(ss, cfg);
+    data.currentUser = auth.email;
+    return data;
   } catch (err) {
-    if (err && err.isValidationError) {
-      console.warn('updateDonation validation warning: ' + err.message);
-    } else {
-      console.error('updateDonation failed: ' + (err && err.stack ? err.stack : err));
-    }
-    throw new Error(err && err.message ? err.message : 'Failed to update donation.');
+    handleServerError_('UPDATE_DONATION', err, 'Failed to update donation.', auth ? auth.email : '', auth ? auth.props : null);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();
@@ -859,8 +995,9 @@ function updateDonation(payload) {
  */
 function deleteDonation(rowNumber, expectedSlNo) {
   let lock = null;
+  let auth = null;
   try {
-    const auth = requireAuthorizedUser_();
+    auth = requireAuthorizedUser_();
     const cfg = getConfig_(auth.props);
     const targetRow = Number(rowNumber);
     if (!Number.isInteger(targetRow) || targetRow < cfg.dataStartRow) {
@@ -889,15 +1026,12 @@ function deleteDonation(rowNumber, expectedSlNo) {
     sheet.deleteRow(targetRow);
     renumberSlNo_(sheet, cfg.dataStartRow);
     SpreadsheetApp.flush();
-    console.log('deleteDonation: Deleted donation at row ' + targetRow + '.');
-    return buildAppData_(ss, cfg);
+    logEvent_('INFO', 'DELETE_DONATION', 'Deleted row=' + targetRow + ' slNo=' + (expectedSlNo || ''), { userEmail: auth.email, props: auth.props });
+    const data = buildAppData_(ss, cfg);
+    data.currentUser = auth.email;
+    return data;
   } catch (err) {
-    if (err && err.isValidationError) {
-      console.warn('deleteDonation validation warning: ' + err.message);
-    } else {
-      console.error('deleteDonation failed: ' + (err && err.stack ? err.stack : err));
-    }
-    throw new Error(err && err.message ? err.message : 'Failed to delete donation.');
+    handleServerError_('DELETE_DONATION', err, 'Failed to delete donation.', auth ? auth.email : '', auth ? auth.props : null);
   } finally {
     if (lock && lock.hasLock()) {
       lock.releaseLock();

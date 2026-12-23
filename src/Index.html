@@ -2702,6 +2702,12 @@
       if (fab) fab.style.display = 'none';
       streamText(document.getElementById('headerSubtitle'), 'Access restricted');
       setSyncStatus('error', 'No access');
+      const returnUrl = (document.referrer && /^https:\/\/script\.google\.com\//.test(document.referrer))
+        ? document.referrer
+        : ((window.location && /^https?:\/\//.test(window.location.href)) ? window.location.href : '');
+      const switchBtnHtml = returnUrl
+        ? '<a class="btn btn-primary" href="' + escapeHtml('https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(returnUrl)) + '" target="_top" rel="noopener noreferrer">Switch Google Account</a>'
+        : '';
       if (main) {
         main.innerHTML =
           '<section class="access-denied-card" role="alert">' +
@@ -2710,11 +2716,11 @@
                 '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' +
               '</svg>' +
             '</div>' +
-            '<h2>Access Restricted</h2>' +
+            '<h2>Access Denied</h2>' +
             '<p>' + escapeHtml(cleanMsg) + '</p>' +
             '<div class="access-denied-actions">' +
-              '<a class="btn btn-primary" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener noreferrer">Switch Google Account</a>' +
-              '<button type="button" class="btn btn-ghost" onclick="window.location.reload()">Try Again</button>' +
+              switchBtnHtml +
+              '<button type="button" class="btn ' + (returnUrl ? 'btn-ghost' : 'btn-primary') + '" onclick="window.location.reload()">Try Again</button>' +
             '</div>' +
           '</section>';
       }
@@ -2729,14 +2735,27 @@
       showToast('You are currently offline.', true);
     });
 
+    function reportClientError(context, err) {
+      try {
+        if (!window.google || !google.script || !google.script.run || typeof window.DONATION_DEMO_STORAGE !== 'undefined') return;
+        const msg = (err && err.message) ? err.message : String(err || '');
+        if (!msg) return;
+        google.script.run.withFailureHandler(function () {}).logClientEvent('ERROR', context, msg);
+      } catch (ignore) {
+        // Best-effort client telemetry only
+      }
+    }
+
     window.addEventListener('error', function (evt) {
       if (evt && evt.message && evt.message !== 'Script error.') {
+        reportClientError('RUNTIME', evt.message);
         showErrorModal('Unexpected Error', formatFriendlyError(evt.message, 'Something went wrong on this page.'));
       }
     });
 
     window.addEventListener('unhandledrejection', function (evt) {
       const reason = evt && evt.reason ? (evt.reason.message || String(evt.reason)) : 'An unexpected error occurred.';
+      reportClientError('PROMISE', reason);
       showErrorModal('Unexpected Error', formatFriendlyError(reason));
     });
 
@@ -4561,6 +4580,7 @@
           showToast('Saving ' + exported + ' high-resolution PNG ' + (exported === 1 ? 'chart' : 'charts') + '...');
         }
       } catch (err) {
+        reportClientError('PNG_EXPORT', err);
         showErrorModal('Chart Export Failed', formatFriendlyError(err, 'Unable to generate PNG charts. Please try again.'));
       } finally {
         setTimeout(function () { setLoadingBar(false); }, 350);
@@ -4856,6 +4876,7 @@
         closePrintOptionsModal();
         launchPrintJob(html, orientation);
       } catch (err) {
+        reportClientError('PRINT_PREP', err);
         showErrorModal('Print Preparation Failed', formatFriendlyError(err, 'Unable to prepare the printable magazine report.'));
       } finally {
         setLoadingBar(false);
