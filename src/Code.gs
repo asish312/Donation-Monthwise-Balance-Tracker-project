@@ -10,6 +10,76 @@ const MAX_REMARKS_LEN = 500;
 const LOCK_TIMEOUT_MS = 15000;
 const ADMIN_TEAM_NAME = 'Jai Jagannath Admin Team';
 const MAX_CLIENT_LOG_LEN = 400;
+const DEFAULT_DEMO_URL = 'https://asish312.github.io/Donation-Monthwise-Balance-Tracker-project/';
+
+function parseAllowedUsers_(raw) {
+  const text = String(raw === null || raw === undefined ? '' : raw).trim();
+  if (!text) return { valid: true, restricted: false, users: [] };
+  const entries = text
+    .split(',')
+    .map(function (email) { return email.trim().toLowerCase(); })
+    .filter(Boolean);
+  const valid =
+    entries.length > 0 &&
+    entries.every(function (email) { return /^[^\s@,;*]+@[^\s@,;*]+\.[^\s@,;*]+$/.test(email); });
+  return {
+    valid: valid,
+    restricted: true,
+    users: valid ? entries.filter(function (email, i) { return entries.indexOf(email) === i; }) : []
+  };
+}
+
+function getDemoRedirectUrl_(props) {
+  const candidate = String((props && props.UNAUTH_REDIRECT_URL) || '').trim();
+  return /^https:\/\/[^\s"'<>`]+$/i.test(candidate) ? candidate : DEFAULT_DEMO_URL;
+}
+
+/**
+ * Optional email allowlist check driven solely by Script Property ALLOWED_USERS.
+ * Blank/unset ALLOWED_USERS keeps the existing deployment access behavior.
+ * @param {Object<string, string>} props Script Properties map.
+ * @param {string} activeEmail Active signed-in Google email.
+ * @private
+ */
+function assertAllowedUser_(props, activeEmail) {
+  const policy = parseAllowedUsers_(props && props.ALLOWED_USERS);
+  if (!policy.valid) {
+    const err = validationError_('Access list is misconfigured. Please contact the ' + ADMIN_TEAM_NAME + '.');
+    err.isAccessDenied = true;
+    err.accessCode = 'BT-AUTH-01';
+    throw err;
+  }
+  if (!policy.restricted) return;
+  const normalized = String(activeEmail || '').trim().toLowerCase();
+  if (!normalized) {
+    const err = validationError_('Please sign in with your authorized Google account to open this tracker.');
+    err.isAccessDenied = true;
+    err.accessCode = 'BT-AUTH-02';
+    throw err;
+  }
+  if (policy.users.indexOf(normalized) === -1) {
+    const err = validationError_('This Google account is not on the authorized members list.');
+    err.isAccessDenied = true;
+    err.accessCode = 'BT-AUTH-03';
+    throw err;
+  }
+}
+
+function buildAccessDeniedHtml_(props, err) {
+  const demoUrl = escapeXml_(getDemoRedirectUrl_(props));
+  const code = escapeXml_((err && err.accessCode) || 'BT-AUTH-03');
+  const message = escapeXml_((err && err.message) || 'This tracker is only for authorized members.');
+  return HtmlService.createHtmlOutput(
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Donation &amp; Balance Tracker</title></head>' +
+    '<body style="margin:0;min-height:100vh;padding:24px;display:flex;align-items:center;justify-content:center;background:#090e1a;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;">' +
+    '<main style="max-width:480px;width:100%;background:#111827;border:1.5px solid #334155;border-radius:18px;padding:30px;text-align:center;">' +
+    '<h1 style="margin:0 0 12px;font-size:24px;color:#fcd34d;">Members Only Tracker</h1>' +
+    '<p style="margin:0 0 20px;font-size:17px;line-height:1.55;color:#e2e8f0;">' + message + '</p>' +
+    '<a href="' + demoUrl + '" target="_top" rel="noopener noreferrer" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#4338ca;color:#ffffff;font-size:17px;font-weight:700;text-decoration:none;">Open Public Demo</a>' +
+    '<p style="margin:18px 0 0;font-size:13px;color:#94a3b8;">Need access? Contact the ' + escapeXml_(ADMIN_TEAM_NAME) + ' (Ref: ' + code + ').</p>' +
+    '</main></body></html>'
+  ).setTitle('Donation & Balance Tracker').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
 
 function makeErrorRef_() {
   return 'ERR-' + Math.floor(1000 + Math.random() * 9000) + '-' + Date.now().toString(36).slice(-4).toUpperCase();
@@ -199,13 +269,20 @@ function sanitizeCellText_(text) {
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
 function doGet() {
+  let props = null;
   try {
+    props = readScriptProperties_();
     const email = safeGetActiveEmail_();
-    logEvent_('INFO', 'DO_GET', 'Serving Donation & Balance Tracker web app', { userEmail: email || '(not provided)' });
+    assertAllowedUser_(props, email);
+    logEvent_('INFO', 'DO_GET', 'Serving Donation & Balance Tracker web app', { userEmail: email || '(not provided)', props: props });
     return HtmlService.createHtmlOutputFromFile('Index')
       .setTitle('Donation & Balance Tracker')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
+    if (err && err.isAccessDenied) {
+      logEvent_('WARN', 'DO_GET_DENIED', err.accessCode || 'DENIED', { props: props });
+      return buildAccessDeniedHtml_(props, err);
+    }
     const ref = makeErrorRef_();
     logEvent_('ERROR', 'DO_GET_FAILED', err && err.stack ? err.stack : String(err || ''), { ref: ref });
     return HtmlService.createHtmlOutput(
@@ -303,6 +380,7 @@ function getAppData() {
   try {
     props = readScriptProperties_();
     userEmail = safeGetActiveEmail_();
+    assertAllowedUser_(props, userEmail);
     const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const payload = buildAppData_(ss, cfg);
@@ -327,6 +405,7 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
   try {
     props = readScriptProperties_();
     userEmail = safeGetActiveEmail_();
+    assertAllowedUser_(props, userEmail);
     const selectedMonth = String(monthKey || 'ALL').trim();
     const selectedType = String(donorType || 'ALL').trim();
     const selectedDate = String(dateFilter || '').trim();
@@ -554,6 +633,7 @@ function addDonation(payload) {
   try {
     props = readScriptProperties_();
     userEmail = safeGetActiveEmail_();
+    assertAllowedUser_(props, userEmail);
     const cfg = getConfig_(props);
     const clean = validatePayload_(payload, cfg.donorTypes);
     lock = acquireScriptLock_();
@@ -586,6 +666,7 @@ function updateDonation(payload) {
   try {
     props = readScriptProperties_();
     userEmail = safeGetActiveEmail_();
+    assertAllowedUser_(props, userEmail);
     const cfg = getConfig_(props);
     const rowNumber = Number(payload && payload.rowNumber);
     if (!Number.isInteger(rowNumber) || rowNumber < cfg.dataStartRow) {
@@ -652,6 +733,7 @@ function deleteDonation(rowNumber, expectedSlNo) {
   try {
     props = readScriptProperties_();
     userEmail = safeGetActiveEmail_();
+    assertAllowedUser_(props, userEmail);
     const cfg = getConfig_(props);
     const targetRow = Number(rowNumber);
     if (!Number.isInteger(targetRow) || targetRow < cfg.dataStartRow) {
