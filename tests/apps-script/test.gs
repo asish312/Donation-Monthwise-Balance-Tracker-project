@@ -90,10 +90,16 @@ function testLiveCrudLifecycle() {
     assertEquals_(createdEntry.remarks, 'Live CRUD test create', 'Created entry remarks mismatch.');
     assertEquals_(createdEntry.donorType, donorType, 'Created entry donorType mismatch.');
 
-    // Verify sheet formula in column G (Total Donated)
+    // Verify sheet Total formula respects ARRAYFORMULA mode or uses per-row =SUM(E:F)
+    const modes = detectSheetFormulaModes_(sheet, cfg.dataStartRow);
     const formula = sheet.getRange(createdRowNumber, 7).getFormula();
-    assertEquals_(formula, `=E${createdRowNumber}+F${createdRowNumber}`, 'Sheet Total formula mismatch.');
-    console.log(`PASS [Create & Validate]: Row ${createdRowNumber}, Sl No ${createdEntry.slNo}`);
+    if (modes.totalIsArrayFormula) {
+      assertEquals_(formula, '', 'Array-formula sheet must leave Total cell formula empty so the spill is preserved.');
+      assertEquals_(Number(sheet.getRange(createdRowNumber, 7).getValue()), 500, 'Array-formula Total value mismatch.');
+    } else {
+      assertEquals_(formula, `=SUM(E${createdRowNumber}:F${createdRowNumber})`, 'Sheet Total formula mismatch.');
+    }
+    console.log(`PASS [Create & Validate]: Row ${createdRowNumber}, Sl No ${createdEntry.slNo}, arrayB=${modes.slNoIsArrayFormula}, arrayG=${modes.totalIsArrayFormula}`);
 
     // 3. UPDATE live entry
     const updatePayload = {

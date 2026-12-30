@@ -298,13 +298,239 @@ function doGet() {
 }
 
 /**
+ * Returns true if a cell formula is a spilling/array formula (including Google Sheets
+ * ARRAYFORMULA, row-1 array literals, or multi-row/open-ended range formulas).
+ * Per-row formulas like =SUM(E2:F2) or =E2+F2 return false.
+ * @param {string} formula Cell formula string.
+ * @returns {boolean}
+ * @private
+ */
+function isSpillingFormula_(formula) {
+  const f = String(formula || '').trim();
+  if (!f || f.charAt(0) !== '=') return false;
+  if (/\b(ARRAYFORMULA|BYROW|MAP|SCAN|MAKEARRAY|SEQUENCE|FILTER|QUERY)\s*\(/i.test(f)) return true;
+  if (/^=\s*\{/.test(f)) return true;
+
+  const rangeMatches = f.match(/[A-Z]+\d+\s*:\s*[A-Z]+\d*/gi) || [];
+  for (let i = 0; i < rangeMatches.length; i++) {
+    const parts = rangeMatches[i].match(/[A-Z]+(\d+)\s*:\s*[A-Z]+(\d*)/i);
+    if (!parts) continue;
+    const startRow = Number(parts[1]);
+    const endRowStr = parts[2];
+    if (!endRowStr || Number(endRowStr) !== startRow) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extracts the smallest finite end row cap (if any) from an array formula like C2:C187.
+ * Returns null if the formula uses open-ended ranges like C2:C.
+ * @param {string} formula Cell formula string.
+ * @returns {number|null}
+ * @private
+ */
+function extractFormulaRowCap_(formula) {
+  const f = String(formula || '').trim();
+  const rangeMatches = f.match(/[A-Z]+\d+\s*:\s*[A-Z]+\d*/gi) || [];
+  let minCap = null;
+  for (let i = 0; i < rangeMatches.length; i++) {
+    const parts = rangeMatches[i].match(/[A-Z]+(\d+)\s*:\s*[A-Z]+(\d*)/i);
+    if (!parts) continue;
+    const endRowStr = parts[2];
+    if (!endRowStr) return null; // open-ended range present
+    const endRow = Number(endRowStr);
+    if (Number.isInteger(endRow) && endRow > Number(parts[1])) {
+      if (minCap === null || endRow < minCap) minCap = endRow;
+    }
+  }
+  return minCap;
+}
+
+/**
+ * Detects whether Sl No (col B) and Total Donated (col G) are driven by array/spilling
+ * formulas in the header row or dataStartRow, so writes never collide with them.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @returns {Object}
+ * @private
+ */
+function detectSheetFormulaModes_(sheet, dataStartRow) {
+  const headerRow = dataStartRow - 1;
+  const slHeaderFormula = headerRow >= 1 ? String(sheet.getRange(headerRow, 2).getFormula() || '') : '';
+  const slDataFormula = String(sheet.getRange(dataStartRow, 2).getFormula() || '');
+  const totalHeaderFormula = headerRow >= 1 ? String(sheet.getRange(headerRow, 7).getFormula() || '') : '';
+  const totalDataFormula = String(sheet.getRange(dataStartRow, 7).getFormula() || '');
+
+  const slInHeader = isSpillingFormula_(slHeaderFormula);
+  const slInDataStart = isSpillingFormula_(slDataFormula);
+  const totalInHeader = isSpillingFormula_(totalHeaderFormula);
+  const totalInDataStart = isSpillingFormula_(totalDataFormula);
+
+  const slFormula = slInHeader ? slHeaderFormula : (slInDataStart ? slDataFormula : '');
+  const totalFormula = totalInHeader ? totalHeaderFormula : (totalInDataStart ? totalDataFormula : '');
+
+  return {
+    slNoIsArrayFormula: slInHeader || slInDataStart,
+    slNoIsArrayFormulaInDataStart: !slInHeader && slInDataStart,
+    slNoRow2Formula: slDataFormula,
+    slNoFormulaRowCap: slFormula ? extractFormulaRowCap_(slFormula) : null,
+    totalIsArrayFormula: totalInHeader || totalInDataStart,
+    totalIsArrayFormulaInDataStart: !totalInHeader && totalInDataStart,
+    totalRow2Formula: totalDataFormula,
+    totalFormulaRowCap: totalFormula ? extractFormulaRowCap_(totalFormula) : null
+  };
+}
+
+/**
+ * Returns true if a sheet row appears to be a summary TOTAL / GRAND TOTAL row.
+ * @param {*} slCell Column B value
+ * @param {*} donorCell Column D value
+ * @returns {boolean}
+ * @private
+ */
+function isTotalSummaryRow_(slCell, donorCell) {
+  const slStr = String(slCell || '').trim();
+  const donorStr = String(donorCell || '').trim();
+  const pattern = /^(grand\s+)?total\b/i;
+  return pattern.test(slStr) || pattern.test(donorStr);
+}
+
+/**
+ * Returns true if a cell display string is a spreadsheet formula error.
+ * @param {*} val Display value
+ * @returns {boolean}
+ * @private
+ */
+function isSheetFormulaError_(val) {
+  return /^#(REF!|VALUE!|NAME\?|DIV\/0!|N\/A|ERROR!|NUM!)$/i.test(String(val || '').trim());
+}
+
+/**
+ * Validates that Donations Entry headers match the expected B:I column layout before
+ * performing any write/update/delete, preventing shifted-column data corruption.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @private
+ */
+function validateEntrySheetHeaders_(sheet, dataStartRow) {
+  const headerRow = dataStartRow - 1;
+  if (headerRow < 1) {
+    throw new Error('Script Property DATA_START_ROW must be >= 2 so the header row is protected.');
+  }
+  const range = sheet.getRange(headerRow, 2, 1, 8);
+  const headers = (typeof range.getDisplayValues === 'function' ? range.getDisplayValues() : range.getValues())[0];
+  const expected = [
+    { col: 'B', label: 'Sl No', pattern: /sl|sr|s\.?\s*no|serial|#/i },
+    { col: 'C', label: 'Date', pattern: /date/i },
+    { col: 'D', label: 'Donor Name', pattern: /donor|name/i },
+    { col: 'E', label: 'Cash Donated', pattern: /cash/i },
+    { col: 'F', label: 'Bank / UPI', pattern: /bank|upi|online|digital|net|phonepe|cheque/i },
+    { col: 'G', label: 'Total Donated', pattern: /total|amount/i },
+    { col: 'H', label: 'Remarks', pattern: /remark|note|purpose|desc/i },
+    { col: 'I', label: 'Donor Type', pattern: /type|category/i }
+  ];
+
+  const mismatches = [];
+  for (let i = 0; i < expected.length; i++) {
+    const text = String(headers[i] || '').trim();
+    if (!expected[i].pattern.test(text)) {
+      mismatches.push(expected[i].col + ' ("' + (text || 'blank') + '", expected ' + expected[i].label + ')');
+    }
+  }
+
+  if (mismatches.length > 0) {
+    throw validationError_(
+      'Sheet column layout mismatch on row ' + headerRow + ': ' + mismatches.join(', ') +
+      '. Check SHEET_ENTRIES and DATA_START_ROW in Script Properties.'
+    );
+  }
+}
+
+/**
+ * Checks B2/G2 formula health and logs actionable warnings if errors or near-capacity caps exist.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @param {Object} modes
+ * @param {number} lastDataRow
+ * @param {Object=} props
+ * @private
+ */
+function checkSheetFormulaHealth_(sheet, dataStartRow, modes, lastDataRow, props) {
+  const warnings = [];
+  const slDisp = String(
+    typeof sheet.getRange(dataStartRow, 2).getDisplayValue === 'function'
+      ? sheet.getRange(dataStartRow, 2).getDisplayValue()
+      : sheet.getRange(dataStartRow, 2).getValue()
+  );
+  const totalDisp = String(
+    typeof sheet.getRange(dataStartRow, 7).getDisplayValue === 'function'
+      ? sheet.getRange(dataStartRow, 7).getDisplayValue()
+      : sheet.getRange(dataStartRow, 7).getValue()
+  );
+
+  if (isSheetFormulaError_(slDisp)) {
+    warnings.push('Column B (Sl No) cell B' + dataStartRow + ' shows ' + slDisp + ' — clear any hardcoded values in the array spill range.');
+  }
+  if (isSheetFormulaError_(totalDisp)) {
+    warnings.push('Column G (Total Donated) cell G' + dataStartRow + ' shows ' + totalDisp + ' — clear any hardcoded values/formulas in the array spill range.');
+  }
+  if (modes.slNoFormulaRowCap !== null && lastDataRow >= modes.slNoFormulaRowCap - 25) {
+    warnings.push('Column B array formula ends at row ' + modes.slNoFormulaRowCap + ' (currently at row ' + lastDataRow + '). Extend to open-ended range C2:C / D2:D.');
+  }
+  if (modes.totalFormulaRowCap !== null && lastDataRow >= modes.totalFormulaRowCap - 25) {
+    warnings.push('Column G array formula ends at row ' + modes.totalFormulaRowCap + ' (currently at row ' + lastDataRow + '). Extend to open-ended range E2:E / F2:F.');
+  }
+
+  if (warnings.length > 0) {
+    logEvent_('WARN', 'FORMULA_HEALTH', warnings.join(' | '), { props: props });
+  }
+  return warnings;
+}
+
+/**
+ * Resolves the date number format from the previous data row so new entries match
+ * the sheet's existing visual style (e.g., dd-mmm-yyyy or yyyy-mm-dd).
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @param {number} refRow
+ * @returns {string}
+ * @private
+ */
+function getDateNumberFormat_(sheet, dataStartRow, refRow) {
+  if (refRow >= dataStartRow) {
+    const cell = sheet.getRange(refRow, 3);
+    if (typeof cell.getNumberFormat === 'function') {
+      const fmt = String(cell.getNumberFormat() || '').trim();
+      if (fmt && fmt !== 'General' && fmt !== '@') return fmt;
+    }
+  }
+  return 'yyyy-mm-dd';
+}
+
+/**
+ * Safely checks whether a cell value represents a real positive numeric Sl No.
+ * @param {*} raw
+ * @returns {number|null}
+ * @private
+ */
+function parseRealSlNo_(raw) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n;
+}
+
+/**
  * Reads all donation entries from the Donations Entry sheet using an open Spreadsheet instance.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss Open spreadsheet instance.
  * @param {Object} cfg Validated application config.
- * @returns {{entries: Array<Object>, tz: string}}
+ * @param {Object=} props Optional Script Properties for health logging.
+ * @returns {{entries: Array<Object>, tz: string, formulaWarnings: Array<string>}}
  * @private
  */
-function readDonationEntries_(ss, cfg) {
+function readDonationEntries_(ss, cfg, props) {
   const sheet = ss.getSheetByName(cfg.sheetEntries);
   if (!sheet) {
     throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
@@ -314,6 +540,7 @@ function readDonationEntries_(ss, cfg) {
   const lastRow = sheet.getLastRow();
   const entries = [];
   const defaultDonorType = cfg.donorTypes[0];
+  let lastDataRow = cfg.dataStartRow - 1;
 
   if (lastRow >= cfg.dataStartRow) {
     const numRows = lastRow - cfg.dataStartRow + 1;
@@ -321,7 +548,7 @@ function readDonationEntries_(ss, cfg) {
 
     for (let i = 0; i < values.length; i++) {
       const row = values[i];
-      const slNo = row[0];
+      const rawSlNo = row[0];
       const rawDate = row[1];
       const donorName = String(row[2] || '').trim();
       const cash = parseAmount_(row[3]);
@@ -329,19 +556,29 @@ function readDonationEntries_(ss, cfg) {
       const remarks = String(row[6] || '').trim();
       const donorType = String(row[7] || defaultDonorType).trim() || defaultDonorType;
 
-      // Skip blank formatted rows
-      if (!slNo && !rawDate && !donorName && cash === 0 && bank === 0) {
+      // Stop before / skip summary TOTAL rows
+      if (isTotalSummaryRow_(rawSlNo, donorName)) {
+        break;
+      }
+
+      // Skip blank formatted rows (ignore formula error placeholders when C:F are empty)
+      const hasCoreData = Boolean(rawDate || donorName || cash !== 0 || bank !== 0);
+      const slNoNum = parseRealSlNo_(rawSlNo);
+      if (!hasCoreData && slNoNum === null) {
         continue;
       }
 
+      const rowNumber = cfg.dataStartRow + i;
+      lastDataRow = rowNumber;
       const dateStr = formatDateIso_(rawDate, tz);
       if (!dateStr) {
-        console.warn('readDonationEntries_: Row ' + (cfg.dataStartRow + i) + ' has an unrecognized or empty date.');
+        console.warn('readDonationEntries_: Row ' + rowNumber + ' has an unrecognized or empty date.');
       }
 
       entries.push({
-        rowNumber: cfg.dataStartRow + i,
-        slNo: Number(slNo) || (entries.length + 1),
+        rowNumber: rowNumber,
+        slNo: slNoNum !== null ? slNoNum : (entries.length + 1),
+        hasRealSlNo: slNoNum !== null,
         date: dateStr,
         donorName: donorName,
         cash: cash,
@@ -353,7 +590,13 @@ function readDonationEntries_(ss, cfg) {
     }
   }
 
-  return { entries: entries, tz: tz };
+  let formulaWarnings = [];
+  try {
+    const modes = detectSheetFormulaModes_(sheet, cfg.dataStartRow);
+    formulaWarnings = checkSheetFormulaHealth_(sheet, cfg.dataStartRow, modes, lastDataRow, props);
+  } catch (ignore) {}
+
+  return { entries: entries, tz: tz, formulaWarnings: formulaWarnings };
 }
 
 /**
@@ -363,9 +606,10 @@ function readDonationEntries_(ss, cfg) {
  * @returns {Object} Structured entries, KPIs, and analytics.
  * @private
  */
-function buildAppData_(ss, cfg) {
-  const result = readDonationEntries_(ss, cfg);
+function buildAppData_(ss, cfg, props) {
+  const result = readDonationEntries_(ss, cfg, props);
   const payload = buildAnalyticsPayload_(result.entries, cfg.donorTypes);
+  payload.formulaWarnings = result.formulaWarnings || [];
   console.log('buildAppData_: Loaded ' + result.entries.length + ' entries.');
   return payload;
 }
@@ -383,7 +627,7 @@ function getAppData() {
     assertAllowedUser_(props, userEmail);
     const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
-    const payload = buildAppData_(ss, cfg);
+    const payload = buildAppData_(ss, cfg, props);
     payload.currentUser = userEmail;
     logEvent_('INFO', 'GET_APP_DATA', 'Loaded ' + payload.summary.totalCount + ' entries', { userEmail: userEmail || '(not provided)', props: props });
     return payload;
@@ -642,7 +886,7 @@ function addDonation(payload) {
     appendDonationRow_(ss, clean, cfg);
     SpreadsheetApp.flush();
     logEvent_('INFO', 'ADD_DONATION', 'Added total=' + (clean.cash + clean.bank) + ' type=' + clean.donorType, { userEmail: userEmail || '(not provided)', props: props });
-    const data = buildAppData_(ss, cfg);
+    const data = buildAppData_(ss, cfg, props);
     data.currentUser = userEmail;
     return data;
   } catch (err) {
@@ -682,33 +926,67 @@ function updateDonation(payload) {
       throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
     }
 
+    validateEntrySheetHeaders_(sheet, cfg.dataStartRow);
+    const modes = detectSheetFormulaModes_(sheet, cfg.dataStartRow);
+
     if (rowNumber > sheet.getLastRow()) {
       throw validationError_('Target row no longer exists. Please refresh and try again.');
     }
 
+    const existingRow = sheet.getRange(rowNumber, 2, 1, 3).getValues()[0];
+    if (isTotalSummaryRow_(existingRow[0], existingRow[2])) {
+      throw validationError_('Cannot modify a TOTAL summary row.');
+    }
+
     if (payload && payload.slNo !== undefined && payload.slNo !== null && payload.slNo !== '') {
-      const actualSlNo = Number(sheet.getRange(rowNumber, 2).getValue());
-      if (actualSlNo !== Number(payload.slNo)) {
+      const actualSlNo = parseRealSlNo_(existingRow[0]);
+      if (actualSlNo !== null) {
+        if (actualSlNo !== Number(payload.slNo)) {
+          throw validationError_('This entry was modified or moved by another user. Please refresh and try again.');
+        }
+      } else if (!modes.slNoIsArrayFormula) {
         throw validationError_('This entry was modified or moved by another user. Please refresh and try again.');
       }
     }
 
-    const dateObj = parseIsoDate_(clean.date);
-    const rowValues = [
+    const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+    const dateObj = parseIsoDate_(clean.date, tz);
+    const dateFmt = getDateNumberFormat_(sheet, cfg.dataStartRow, rowNumber);
+
+    const donorCell = sheet.getRange(rowNumber, 4);
+    const remarksCell = sheet.getRange(rowNumber, 8);
+    if (typeof donorCell.setNumberFormat === 'function') donorCell.setNumberFormat('@');
+    if (typeof remarksCell.setNumberFormat === 'function') remarksCell.setNumberFormat('@');
+
+    // Write C:F (Date, Donor Name, Cash, Bank/UPI)
+    sheet.getRange(rowNumber, 3, 1, 4).setValues([[
       dateObj,
       sanitizeCellText_(clean.donorName),
       clean.cash > 0 ? clean.cash : '',
-      clean.bank > 0 ? clean.bank : '',
-      '=E' + rowNumber + '+F' + rowNumber,
+      clean.bank > 0 ? clean.bank : ''
+    ]]);
+    sheet.getRange(rowNumber, 3).setNumberFormat(dateFmt);
+
+    // Only write column G (Total Donated) when it is NOT managed by an ARRAYFORMULA
+    if (!modes.totalIsArrayFormula) {
+      const totalCell = sheet.getRange(rowNumber, 7);
+      const sumFormula = '=SUM(E' + rowNumber + ':F' + rowNumber + ')';
+      if (typeof totalCell.setFormula === 'function') {
+        totalCell.setFormula(sumFormula);
+      } else {
+        totalCell.setValues([[sumFormula]]);
+      }
+    }
+
+    // Write H:I (Remarks, Donor Type) without touching column G
+    sheet.getRange(rowNumber, 8, 1, 2).setValues([[
       sanitizeCellText_(clean.remarks),
       clean.donorType
-    ];
+    ]]);
 
-    sheet.getRange(rowNumber, 3, 1, 7).setValues([rowValues]);
-    sheet.getRange(rowNumber, 3).setNumberFormat('yyyy-mm-dd');
     SpreadsheetApp.flush();
-    logEvent_('INFO', 'UPDATE_DONATION', 'Updated row=' + rowNumber + ' total=' + (clean.cash + clean.bank), { userEmail: userEmail || '(not provided)', props: props });
-    const data = buildAppData_(ss, cfg);
+    logEvent_('INFO', 'UPDATE_DONATION', 'Updated row=' + rowNumber + ' total=' + (clean.cash + clean.bank) + ' arrayB=' + modes.slNoIsArrayFormula + ' arrayG=' + modes.totalIsArrayFormula, { userEmail: userEmail || '(not provided)', props: props });
+    const data = buildAppData_(ss, cfg, props);
     data.currentUser = userEmail;
     return data;
   } catch (err) {
@@ -748,22 +1026,54 @@ function deleteDonation(rowNumber, expectedSlNo) {
       throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
     }
 
+    validateEntrySheetHeaders_(sheet, cfg.dataStartRow);
+    const modes = detectSheetFormulaModes_(sheet, cfg.dataStartRow);
+
     if (targetRow > sheet.getLastRow()) {
       throw validationError_('Target row no longer exists. Please refresh and try again.');
     }
 
+    const existingRow = sheet.getRange(targetRow, 2, 1, 3).getValues()[0];
+    if (isTotalSummaryRow_(existingRow[0], existingRow[2])) {
+      throw validationError_('Cannot delete a TOTAL summary row.');
+    }
+
     if (expectedSlNo !== undefined && expectedSlNo !== null && expectedSlNo !== '') {
-      const actualSlNo = Number(sheet.getRange(targetRow, 2).getValue());
-      if (actualSlNo !== Number(expectedSlNo)) {
+      const actualSlNo = parseRealSlNo_(existingRow[0]);
+      if (actualSlNo !== null) {
+        if (actualSlNo !== Number(expectedSlNo)) {
+          throw validationError_('This entry was modified or moved by another user. Please refresh and try again.');
+        }
+      } else if (!modes.slNoIsArrayFormula) {
         throw validationError_('This entry was modified or moved by another user. Please refresh and try again.');
       }
     }
 
+    const deletingFormulaAnchor = targetRow === cfg.dataStartRow;
+    const savedBFormula = (deletingFormulaAnchor && modes.slNoIsArrayFormulaInDataStart) ? modes.slNoRow2Formula : '';
+    const savedGFormula = (deletingFormulaAnchor && modes.totalIsArrayFormulaInDataStart) ? modes.totalRow2Formula : '';
+
     sheet.deleteRow(targetRow);
-    renumberSlNo_(sheet, cfg.dataStartRow);
+
+    // Restore row-2 master ARRAYFORMULAs if the very first data row was deleted
+    if (savedBFormula) {
+      const bCell = sheet.getRange(cfg.dataStartRow, 2);
+      if (typeof bCell.setFormula === 'function') bCell.setFormula(savedBFormula);
+      else bCell.setValues([[savedBFormula]]);
+    }
+    if (savedGFormula) {
+      const gCell = sheet.getRange(cfg.dataStartRow, 7);
+      if (typeof gCell.setFormula === 'function') gCell.setFormula(savedGFormula);
+      else gCell.setValues([[savedGFormula]]);
+    }
+
+    if (!modes.slNoIsArrayFormula) {
+      renumberSlNo_(sheet, cfg.dataStartRow, modes);
+    }
+
     SpreadsheetApp.flush();
-    logEvent_('INFO', 'DELETE_DONATION', 'Deleted row=' + targetRow + ' slNo=' + (expectedSlNo || ''), { userEmail: userEmail || '(not provided)', props: props });
-    const data = buildAppData_(ss, cfg);
+    logEvent_('INFO', 'DELETE_DONATION', 'Deleted row=' + targetRow + ' slNo=' + (expectedSlNo || '') + ' arrayB=' + modes.slNoIsArrayFormula + ' arrayG=' + modes.totalIsArrayFormula, { userEmail: userEmail || '(not provided)', props: props });
+    const data = buildAppData_(ss, cfg, props);
     data.currentUser = userEmail;
     return data;
   } catch (err) {
@@ -815,25 +1125,65 @@ function appendDonationRow_(ss, clean, cfg) {
     throw new Error('Sheet "' + cfg.sheetEntries + '" not found.');
   }
 
-  const state = getSheetAppendState_(sheet, cfg.dataStartRow);
+  validateEntrySheetHeaders_(sheet, cfg.dataStartRow);
+  const modes = detectSheetFormulaModes_(sheet, cfg.dataStartRow);
+  const state = getSheetAppendState_(sheet, cfg.dataStartRow, modes);
+
+  if (state.totalRowNumber !== null && state.lastDataRow + 1 >= state.totalRowNumber) {
+    if (typeof sheet.insertRowBefore === 'function') {
+      sheet.insertRowBefore(state.totalRowNumber);
+    } else {
+      throw validationError_('No empty row available before the TOTAL summary row. Please insert rows above the TOTAL row.');
+    }
+  }
+
   const nextRow = state.lastDataRow + 1;
   const nextSlNo = state.maxSlNo + 1;
-  const dateObj = parseIsoDate_(clean.date);
+  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const dateObj = parseIsoDate_(clean.date, tz);
+  const dateFmt = getDateNumberFormat_(sheet, cfg.dataStartRow, state.lastDataRow);
 
-  const rowValues = [
-    nextSlNo,
+  // Only write column B (Sl No) when it is NOT managed by an ARRAYFORMULA
+  if (!modes.slNoIsArrayFormula) {
+    sheet.getRange(nextRow, 2, 1, 1).setValues([[nextSlNo]]);
+  }
+
+  const donorCell = sheet.getRange(nextRow, 4);
+  const remarksCell = sheet.getRange(nextRow, 8);
+  if (typeof donorCell.setNumberFormat === 'function') donorCell.setNumberFormat('@');
+  if (typeof remarksCell.setNumberFormat === 'function') remarksCell.setNumberFormat('@');
+
+  // Write C:F (Date, Donor Name, Cash, Bank/UPI)
+  sheet.getRange(nextRow, 3, 1, 4).setValues([[
     dateObj,
     sanitizeCellText_(clean.donorName),
     clean.cash > 0 ? clean.cash : '',
-    clean.bank > 0 ? clean.bank : '',
-    '=E' + nextRow + '+F' + nextRow,
+    clean.bank > 0 ? clean.bank : ''
+  ]]);
+  sheet.getRange(nextRow, 3).setNumberFormat(dateFmt);
+
+  // Only write column G (Total Donated) when it is NOT managed by an ARRAYFORMULA
+  if (!modes.totalIsArrayFormula) {
+    const totalCell = sheet.getRange(nextRow, 7);
+    const sumFormula = '=SUM(E' + nextRow + ':F' + nextRow + ')';
+    if (typeof totalCell.setFormula === 'function') {
+      totalCell.setFormula(sumFormula);
+    } else {
+      totalCell.setValues([[sumFormula]]);
+    }
+  }
+
+  // Write H:I (Remarks, Donor Type)
+  sheet.getRange(nextRow, 8, 1, 2).setValues([[
     sanitizeCellText_(clean.remarks),
     clean.donorType
-  ];
+  ]]);
 
-  sheet.getRange(nextRow, 2, 1, 8).setValues([rowValues]);
-  sheet.getRange(nextRow, 3).setNumberFormat('yyyy-mm-dd');
-  console.log('appendDonationRow_: Added donation Sl No ' + nextSlNo + ' at row ' + nextRow + '.');
+  console.log(
+    'appendDonationRow_: Added donation at row ' + nextRow +
+    (modes.slNoIsArrayFormula ? ' (Sl No via ARRAYFORMULA)' : (' Sl No ' + nextSlNo)) +
+    (modes.totalIsArrayFormula ? ' (Total via ARRAYFORMULA)' : ' (Total via =SUM)') + '.'
+  );
 }
 
 /**
@@ -985,18 +1335,25 @@ function buildAnalyticsPayload_(entries, donorTypes) {
 }
 
 /**
- * Finds the last data row and highest Sl No in a single sheet read.
+ * Finds the last data row, highest numeric Sl No, and any bottom TOTAL row in a single sheet read.
+ * Ignores column B when column B is driven by an ARRAYFORMULA (so stale #REF! errors cannot shift rows).
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @param {Object=} modes
+ * @returns {{lastDataRow: number, maxSlNo: number, totalRowNumber: number|null}}
  * @private
  */
-function getSheetAppendState_(sheet, dataStartRow) {
+function getSheetAppendState_(sheet, dataStartRow, modes) {
   const lastRow = sheet.getLastRow();
   if (lastRow < dataStartRow) {
-    return { lastDataRow: dataStartRow - 1, maxSlNo: 0 };
+    return { lastDataRow: dataStartRow - 1, maxSlNo: 0, totalRowNumber: null };
   }
 
+  const slNoIsArray = Boolean(modes && modes.slNoIsArrayFormula);
   const vals = sheet.getRange(dataStartRow, 2, lastRow - dataStartRow + 1, 5).getValues();
   let lastDataRow = dataStartRow - 1;
   let maxSlNo = 0;
+  let totalRowNumber = null;
 
   for (let i = 0; i < vals.length; i++) {
     const slCell = vals[i][0];
@@ -1005,24 +1362,41 @@ function getSheetAppendState_(sheet, dataStartRow) {
     const cashCell = vals[i][3];
     const bankCell = vals[i][4];
 
-    if (slCell !== '' || dateCell !== '' || nameCell !== '' || cashCell !== '' || bankCell !== '') {
+    if (isTotalSummaryRow_(slCell, nameCell)) {
+      totalRowNumber = dataStartRow + i;
+      break;
+    }
+
+    const hasCoreData = dateCell !== '' || nameCell !== '' || cashCell !== '' || bankCell !== '';
+    const slNoNum = parseRealSlNo_(slCell);
+
+    if (hasCoreData || (!slNoIsArray && slNoNum !== null)) {
       lastDataRow = dataStartRow + i;
-      const n = Number(slCell);
-      if (!isNaN(n) && n > maxSlNo) {
-        maxSlNo = n;
+      if (slNoNum !== null && slNoNum > maxSlNo) {
+        maxSlNo = slNoNum;
       }
     }
   }
 
-  return { lastDataRow: lastDataRow, maxSlNo: maxSlNo };
+  return { lastDataRow: lastDataRow, maxSlNo: maxSlNo, totalRowNumber: totalRowNumber };
 }
 
 /**
  * Renumbers Sl No sequentially starting at 1 for non-empty data rows.
+ * Never overwrites column B if column B is managed by an ARRAYFORMULA.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @param {number} dataStartRow
+ * @param {Object=} modes
  * @private
  */
-function renumberSlNo_(sheet, dataStartRow) {
-  const state = getSheetAppendState_(sheet, dataStartRow);
+function renumberSlNo_(sheet, dataStartRow, modes) {
+  const resolvedModes = modes || detectSheetFormulaModes_(sheet, dataStartRow);
+  if (resolvedModes.slNoIsArrayFormula) {
+    console.log('renumberSlNo_: Skipping renumber because column B uses an ARRAYFORMULA.');
+    return;
+  }
+
+  const state = getSheetAppendState_(sheet, dataStartRow, resolvedModes);
   if (state.lastDataRow < dataStartRow) return;
   const count = state.lastDataRow - dataStartRow + 1;
   const vals = sheet.getRange(dataStartRow, 2, count, 5).getValues();
@@ -1030,6 +1404,10 @@ function renumberSlNo_(sheet, dataStartRow) {
   let nextNum = 1;
 
   for (let i = 0; i < count; i++) {
+    if (isTotalSummaryRow_(vals[i][0], vals[i][2])) {
+      seq.push([vals[i][0]]);
+      continue;
+    }
     const hasData = vals[i][1] !== '' || vals[i][2] !== '' || vals[i][3] !== '' || vals[i][4] !== '';
     if (hasData) {
       seq.push([nextNum]);
@@ -1068,10 +1446,18 @@ function formatDateIso_(rawDate, tz) {
 }
 
 /**
- * Parses YYYY-MM-DD into a local Date object at noon to avoid DST shifts.
+ * Parses YYYY-MM-DD into a Date object at noon in the spreadsheet timezone to avoid day shifts.
+ * @param {string} iso
+ * @param {string=} tz
  * @private
  */
-function parseIsoDate_(iso) {
+function parseIsoDate_(iso, tz) {
+  if (tz && typeof Utilities !== 'undefined' && typeof Utilities.parseDate === 'function') {
+    try {
+      const parsed = Utilities.parseDate(iso + ' 12:00:00', tz, 'yyyy-MM-dd HH:mm:ss');
+      if (parsed && !isNaN(parsed.getTime())) return parsed;
+    } catch (ignore) {}
+  }
   const parts = iso.split('-').map(Number);
   return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
 }

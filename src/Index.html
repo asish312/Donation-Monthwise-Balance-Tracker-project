@@ -4962,9 +4962,25 @@
       event.preventDefault();
       const rowNumber = document.getElementById('editRowNumber').value;
       const slNo = document.getElementById('editSlNo').value;
-      const cash = Number(document.getElementById('fCash').value) || 0;
-      const bank = Number(document.getElementById('fBank').value) || 0;
+      const dateVal = String(document.getElementById('fDate').value || '').trim();
+      const donorName = document.getElementById('fDonorName').value.trim();
+      const rawCash = document.getElementById('fCash').value;
+      const rawBank = document.getElementById('fBank').value;
+      const cash = rawCash === '' ? 0 : Number(rawCash);
+      const bank = rawBank === '' ? 0 : Number(rawBank);
 
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+        showErrorModal('Invalid Date', 'Please pick a valid donation date.');
+        return;
+      }
+      if (!donorName) {
+        showErrorModal('Missing Donor Name', 'Please enter the donor name before saving.');
+        return;
+      }
+      if (!Number.isFinite(cash) || !Number.isFinite(bank) || cash < 0 || bank < 0) {
+        showErrorModal('Invalid Amount', 'Cash and Bank/UPI amounts must be valid non-negative numbers.');
+        return;
+      }
       if (cash + bank <= 0) {
         showErrorModal('Invalid Amount', 'Please enter a Cash or Bank/UPI amount greater than 0.');
         return;
@@ -4973,9 +4989,9 @@
       const payload = {
         rowNumber: rowNumber ? Number(rowNumber) : null,
         slNo: slNo ? Number(slNo) : null,
-        date: document.getElementById('fDate').value,
+        date: dateVal,
         donorType: document.getElementById('fType').value,
-        donorName: document.getElementById('fDonorName').value.trim(),
+        donorName: donorName,
         cash: cash,
         bank: bank,
         remarks: document.getElementById('fRemarks').value.trim()
