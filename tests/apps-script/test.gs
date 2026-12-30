@@ -322,13 +322,29 @@ function testPdfExport() {
     assertTrue_(dailyPdfRes.filename.indexOf(sampleDate) !== -1, `Expected daily PDF filename to contain ${sampleDate}, got: ${dailyPdfRes.filename}`);
     console.log(`PASS [Daily PDF Export]: ${dailyPdfRes.filename}.`);
 
-    // 3. Verify empty-filter and invalid-date PDF exports throw validation errors
+    // 2b. Verify yearly & financial-year PDF export
+    const sampleYear = sampleDate.slice(0, 4);
+    const sampleMonthNum = Number(sampleDate.slice(5, 7));
+    const fyStartYear = sampleMonthNum >= 4 ? Number(sampleYear) : Number(sampleYear) - 1;
+    const fyKey = 'FY-' + fyStartYear;
+    const yearlyPdfRes = exportDonationViewPdf('ALL', 'ALL', '', sampleYear);
+    assertTrue_(Boolean(yearlyPdfRes && yearlyPdfRes.filename && yearlyPdfRes.base64), 'Yearly PDF export must return filename and base64.');
+    assertTrue_(yearlyPdfRes.filename.indexOf(sampleYear) !== -1, `Expected yearly PDF filename to contain ${sampleYear}, got: ${yearlyPdfRes.filename}`);
+    const fyPdfRes = exportDonationViewPdf('ALL', 'ALL', '', fyKey);
+    assertTrue_(Boolean(fyPdfRes && fyPdfRes.filename && fyPdfRes.base64), 'FY PDF export must return filename and base64.');
+    assertTrue_(fyPdfRes.filename.indexOf('FY_' + fyStartYear) !== -1, `Expected FY PDF filename to contain FY_${fyStartYear}, got: ${fyPdfRes.filename}`);
+    console.log(`PASS [Yearly & FY PDF Export]: ${yearlyPdfRes.filename}, ${fyPdfRes.filename}.`);
+
+    // 3. Verify empty-filter and invalid-date/year PDF exports throw validation errors
     assertThrows_(function () {
       exportDonationViewPdf('1900-01', 'ALL');
     }, 'Empty-filter PDF export should throw a validation error.');
     assertThrows_(function () {
       exportDonationViewPdf(targetMonth, 'ALL', '2026-02-31');
     }, 'Invalid calendar date PDF export should throw a validation error.');
+    assertThrows_(function () {
+      exportDonationViewPdf('ALL', 'ALL', '', 'INVALID-YR');
+    }, 'Invalid yearFilter PDF export should throw a validation error.');
     console.log('PASS [PDF Empty/Invalid Filter Validation]: Rejected cleanly.');
 
     console.log('=== ALL PDF EXPORT TESTS PASSED ===');

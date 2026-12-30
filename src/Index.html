@@ -1976,6 +1976,7 @@
         <span class="list-controls-title" id="entriesGroupCount">0 ENTRIES • GROUPED BY MONTH</span>
         <div class="list-controls-btns">
           <div class="segmented-toggle" role="group" aria-label="Entries grouping">
+            <button type="button" class="seg-btn" id="entriesGroupYearBtn" onclick="setEntriesGrouping('year')" aria-pressed="false">Yearly</button>
             <button type="button" class="seg-btn active" id="entriesGroupMonthBtn" onclick="setEntriesGrouping('month')" aria-pressed="true">Monthly</button>
             <button type="button" class="seg-btn" id="entriesGroupDayBtn" onclick="setEntriesGrouping('day')" aria-pressed="false">Daily</button>
           </div>
@@ -2002,6 +2003,7 @@
       <div class="view-back-bar">
         <button type="button" class="btn-back" onclick="switchTab('entries')" aria-label="Back to Entries">&larr; Back to Entries</button>
         <div class="segmented-toggle" role="group" aria-label="Statement period mode">
+          <button type="button" class="seg-btn" id="viewModeYearBtn" onclick="setViewMode('year')" aria-pressed="false">Yearly</button>
           <button type="button" class="seg-btn active" id="viewModeMonthBtn" onclick="setViewMode('month')" aria-pressed="true">Monthly</button>
           <button type="button" class="seg-btn" id="viewModeDayBtn" onclick="setViewMode('day')" aria-pressed="false">Daily</button>
         </div>
@@ -2015,6 +2017,9 @@
         </button>
         <div class="collapsible-body">
           <div class="toolbar-grid" style="grid-template-columns: 1fr 1fr;">
+            <select id="viewYearSelect" class="select" aria-label="Select year or financial year" style="display:none;" onchange="renderDonationView()">
+              <option value="ALL">All Years</option>
+            </select>
             <select id="viewMonthSelect" class="select" aria-label="Select month" onchange="renderDonationView()">
               <option value="ALL">All Months</option>
             </select>
@@ -3019,18 +3024,75 @@
         viewDateInitialized = true;
       }
 
-      // Sync Analytics & Print period selectors
+      const yearPeriods = getAvailableYearOptions(appData.entries || []);
+      const viewYearSel = document.getElementById('viewYearSelect');
+      if (viewYearSel) {
+        const prevYear = viewYearSel.value;
+        viewYearSel.innerHTML = '<option value="ALL">All Years</option>';
+        yearPeriods.financialYears.forEach(function (fy) {
+          const opt = document.createElement('option');
+          opt.value = fy.key;
+          opt.textContent = fy.label;
+          viewYearSel.appendChild(opt);
+        });
+        yearPeriods.calendarYears.forEach(function (cy) {
+          const opt = document.createElement('option');
+          opt.value = cy.key;
+          opt.textContent = cy.label;
+          viewYearSel.appendChild(opt);
+        });
+        if (prevYear && Array.from(viewYearSel.options).some(function (o) { return o.value === prevYear; })) {
+          viewYearSel.value = prevYear;
+        } else if (yearPeriods.financialYears.length > 0) {
+          viewYearSel.value = yearPeriods.financialYears[0].key;
+        } else {
+          viewYearSel.value = 'ALL';
+        }
+      }
+
+      // Sync Analytics & Print period selectors (Overall, Financial Years, Calendar Years, Months)
       ['analyticsScopeSelect', 'printScopeSelect'].forEach(function (id) {
         const sel = document.getElementById(id);
         if (!sel) return;
         const prevScope = id === 'analyticsScopeSelect' ? analyticsScope : sel.value;
         sel.innerHTML = '<option value="ALL">Overall (All Months)</option>';
-        monthlyList.forEach(function (m) {
-          const opt = document.createElement('option');
-          opt.value = m.monthKey;
-          opt.textContent = m.monthLabel;
-          sel.appendChild(opt);
-        });
+
+        if (yearPeriods.financialYears.length > 0) {
+          const fyGroup = document.createElement('optgroup');
+          fyGroup.label = 'Financial Years (Apr–Mar)';
+          yearPeriods.financialYears.forEach(function (fy) {
+            const opt = document.createElement('option');
+            opt.value = fy.key;
+            opt.textContent = fy.label;
+            fyGroup.appendChild(opt);
+          });
+          sel.appendChild(fyGroup);
+        }
+
+        if (yearPeriods.calendarYears.length > 0) {
+          const cyGroup = document.createElement('optgroup');
+          cyGroup.label = 'Calendar Years (Jan–Dec)';
+          yearPeriods.calendarYears.forEach(function (cy) {
+            const opt = document.createElement('option');
+            opt.value = cy.key;
+            opt.textContent = cy.label;
+            cyGroup.appendChild(opt);
+          });
+          sel.appendChild(cyGroup);
+        }
+
+        if (monthlyList.length > 0) {
+          const mGroup = document.createElement('optgroup');
+          mGroup.label = 'Individual Months';
+          monthlyList.forEach(function (m) {
+            const opt = document.createElement('option');
+            opt.value = m.monthKey;
+            opt.textContent = m.monthLabel;
+            mGroup.appendChild(opt);
+          });
+          sel.appendChild(mGroup);
+        }
+
         if (prevScope && Array.from(sel.options).some(function (o) { return o.value === prevScope; })) {
           sel.value = prevScope;
         } else {
@@ -3083,10 +3145,66 @@
         '<div class="kpi-card kpi-amber"><div class="kpi-label">Donor Count</div><div class="kpi-value">' + countDisplay + '</div><div class="kpi-sub">' + escapeHtml(avgSub) + '</div></div>';
     }
 
+    function getAvailableYearOptions(entries) {
+      const fySet = {};
+      const cySet = {};
+      (entries || []).forEach(function (e) {
+        if (!e.date || !/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return;
+        const y = Number(e.date.slice(0, 4));
+        const m = Number(e.date.slice(5, 7));
+        cySet[String(y)] = true;
+        const fyStart = m >= 4 ? y : (y - 1);
+        fySet['FY-' + fyStart] = fyStart;
+      });
+      const financialYears = Object.keys(fySet)
+        .sort(function (a, b) { return fySet[b] - fySet[a]; })
+        .map(function (k) {
+          const sy = fySet[k];
+          return { key: k, label: 'FY ' + sy + '–' + String(sy + 1).slice(-2) + ' (Apr–Mar)' };
+        });
+      const calendarYears = Object.keys(cySet)
+        .sort()
+        .reverse()
+        .map(function (k) { return { key: k, label: k + ' (Full Year)' }; });
+      return { financialYears: financialYears, calendarYears: calendarYears };
+    }
+
+    function matchesPeriodScope(dateIso, scope) {
+      const s = String(scope || 'ALL').trim();
+      if (!s || s === 'ALL') return true;
+      if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return false;
+      if (/^\d{4}-\d{2}$/.test(s)) return dateIso.slice(0, 7) === s;
+      if (/^\d{4}$/.test(s)) return dateIso.slice(0, 4) === s;
+      const fyMatch = /^FY-(\d{4})$/.exec(s);
+      if (fyMatch) {
+        const sy = Number(fyMatch[1]);
+        return dateIso >= (sy + '-04-01') && dateIso <= ((sy + 1) + '-03-31');
+      }
+      return false;
+    }
+
+    function formatScopeLabel(scope) {
+      const s = String(scope || 'ALL').trim();
+      if (!s || s === 'ALL') return 'Overall (All Months)';
+      if (/^\d{4}-\d{2}$/.test(s)) return formatMonthLabel(s);
+      const fyMatch = /^FY-(\d{4})$/.exec(s);
+      if (fyMatch) {
+        const sy = Number(fyMatch[1]);
+        return 'FY ' + sy + '–' + String(sy + 1).slice(-2) + ' (Apr–Mar)';
+      }
+      if (/^\d{4}$/.test(s)) return 'Year ' + s + ' (Jan–Dec)';
+      return s;
+    }
+
     function setEntriesGrouping(mode) {
-      entriesGrouping = mode === 'day' ? 'day' : 'month';
+      entriesGrouping = (mode === 'day' || mode === 'year') ? mode : 'month';
+      const yBtn = document.getElementById('entriesGroupYearBtn');
       const mBtn = document.getElementById('entriesGroupMonthBtn');
       const dBtn = document.getElementById('entriesGroupDayBtn');
+      if (yBtn) {
+        yBtn.classList.toggle('active', entriesGrouping === 'year');
+        yBtn.setAttribute('aria-pressed', String(entriesGrouping === 'year'));
+      }
       if (mBtn && dBtn) {
         mBtn.classList.toggle('active', entriesGrouping === 'month');
         mBtn.setAttribute('aria-pressed', String(entriesGrouping === 'month'));
@@ -3097,24 +3215,39 @@
     }
 
     function setViewMode(mode) {
-      viewMode = mode === 'day' ? 'day' : 'month';
+      viewMode = (mode === 'day' || mode === 'year') ? mode : 'month';
+      const yBtn = document.getElementById('viewModeYearBtn');
       const mBtn = document.getElementById('viewModeMonthBtn');
       const dBtn = document.getElementById('viewModeDayBtn');
+      const yearSel = document.getElementById('viewYearSelect');
       const monthSel = document.getElementById('viewMonthSelect');
       const dateWrap = document.getElementById('viewDateWrap');
       const filtersTitle = document.getElementById('viewFiltersTitle');
       const listTitle = document.getElementById('viewListTitle');
 
+      if (yBtn) {
+        yBtn.classList.toggle('active', viewMode === 'year');
+        yBtn.setAttribute('aria-pressed', String(viewMode === 'year'));
+      }
       if (mBtn && dBtn) {
         mBtn.classList.toggle('active', viewMode === 'month');
         mBtn.setAttribute('aria-pressed', String(viewMode === 'month'));
         dBtn.classList.toggle('active', viewMode === 'day');
         dBtn.setAttribute('aria-pressed', String(viewMode === 'day'));
       }
+      if (yearSel) yearSel.style.display = viewMode === 'year' ? '' : 'none';
       if (monthSel) monthSel.style.display = viewMode === 'month' ? '' : 'none';
       if (dateWrap) dateWrap.style.display = viewMode === 'day' ? 'flex' : 'none';
-      if (filtersTitle) filtersTitle.textContent = viewMode === 'day' ? 'Date & Type Filter' : 'Month & Type Filter';
-      if (listTitle) listTitle.textContent = viewMode === 'day' ? 'Daily Statement' : 'Statement by Month';
+      if (filtersTitle) {
+        filtersTitle.textContent = viewMode === 'day'
+          ? 'Date & Type Filter'
+          : (viewMode === 'year' ? 'Year & Type Filter' : 'Month & Type Filter');
+      }
+      if (listTitle) {
+        listTitle.textContent = viewMode === 'day'
+          ? 'Daily Statement'
+          : (viewMode === 'year' ? 'Yearly Statement (by Month)' : 'Statement by Month');
+      }
 
       const dateInput = document.getElementById('viewDateInput');
       if (viewMode === 'day' && dateInput && !dateInput.value) {
@@ -3129,6 +3262,26 @@
         dateInput.value = getLocalTodayIso();
         renderDonationView();
       }
+    }
+
+    function groupEntriesByYear(list) {
+      const groups = [];
+      const map = {};
+      list.forEach(function (e) {
+        const key = (e.date && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) ? e.date.slice(0, 4) : 'Unknown';
+        if (!map[key]) {
+          map[key] = {
+            monthKey: key,
+            monthLabel: key === 'Unknown' ? 'Unknown Year' : ('Year ' + key),
+            total: 0,
+            items: []
+          };
+          groups.push(map[key]);
+        }
+        map[key].total += e.total;
+        map[key].items.push(e);
+      });
+      return groups;
     }
 
     function groupEntriesByMonth(list) {
@@ -3210,9 +3363,12 @@
         return;
       }
 
+      const useYearGrouping = containerId === 'entriesList' && entriesGrouping === 'year';
       const useDayGrouping = (containerId === 'entriesList' && entriesGrouping === 'day') ||
         (containerId === 'viewList' && viewMode === 'day');
-      const groups = useDayGrouping ? groupEntriesByDay(entries) : groupEntriesByMonth(entries);
+      const groups = useYearGrouping
+        ? groupEntriesByYear(entries)
+        : (useDayGrouping ? groupEntriesByDay(entries) : groupEntriesByMonth(entries));
 
       el.innerHTML = groups.map(function (g, gIdx) {
         const isExpanded = gIdx === 0 || (containerId === 'viewList' && viewMode === 'day');
@@ -3269,7 +3425,7 @@
         return true;
       });
 
-      const groupLabel = entriesGrouping === 'day' ? 'DAY' : 'MONTH';
+      const groupLabel = entriesGrouping === 'day' ? 'DAY' : (entriesGrouping === 'year' ? 'YEAR' : 'MONTH');
       streamText(
         document.getElementById('entriesGroupCount'),
         filtered.length + ' ' + (filtered.length === 1 ? 'ENTRY' : 'ENTRIES') + ' • GROUPED BY ' + groupLabel,
@@ -3280,7 +3436,9 @@
     }
 
     function getFilteredDonationViewEntries() {
-      if (!appData) return { mode: viewMode, month: 'ALL', date: '', type: 'ALL', entries: [] };
+      if (!appData) return { mode: viewMode, year: 'ALL', month: 'ALL', date: '', type: 'ALL', entries: [] };
+      const yearSel = document.getElementById('viewYearSelect');
+      const selectedYear = (yearSel && yearSel.value) ? yearSel.value : 'ALL';
       const month = document.getElementById('viewMonthSelect').value;
       const dateInput = document.getElementById('viewDateInput');
       const selectedDate = (dateInput && dateInput.value) ? dateInput.value : '';
@@ -3288,13 +3446,15 @@
       const filtered = appData.entries.filter(function (e) {
         if (viewMode === 'day') {
           if (selectedDate && e.date !== selectedDate) return false;
+        } else if (viewMode === 'year') {
+          if (!matchesPeriodScope(e.date, selectedYear)) return false;
         } else if (month !== 'ALL' && (!e.date || e.date.slice(0, 7) !== month)) {
           return false;
         }
         if (type !== 'ALL' && e.donorType !== type) return false;
         return true;
       });
-      return { mode: viewMode, month: month, date: selectedDate, type: type, entries: filtered };
+      return { mode: viewMode, year: selectedYear, month: month, date: selectedDate, type: type, entries: filtered };
     }
 
     function renderDonationView() {
@@ -3313,7 +3473,9 @@
       renderKpis('viewKpis', stats, { showAvg: true });
       const emptyMsg = view.mode === 'day'
         ? 'No donations recorded on ' + (view.date || 'this date') + ' for the selected donor type.'
-        : 'No donations match this month and type filter.';
+        : (view.mode === 'year'
+            ? 'No donations match ' + formatScopeLabel(view.year) + ' and this donor type.'
+            : 'No donations match this month and type filter.');
       renderGroupedMonthCards('viewList', filtered, false, emptyMsg);
     }
 
@@ -3388,7 +3550,9 @@
       rows.push(['', '', 'TOTAL (' + view.entries.length + ' records)', '', sumCash, sumBank, sumTotal, ''].map(csvCell).join(','));
       const periodTag = view.mode === 'day'
         ? (view.date || getLocalTodayIso())
-        : (view.month === 'ALL' ? 'All_Months' : view.month);
+        : (view.mode === 'year'
+            ? (view.year === 'ALL' ? 'All_Years' : view.year.replace(/^FY-(\d{4})$/, function (_, y) { return 'FY_' + y + '-' + String(Number(y) + 1).slice(-2); }))
+            : (view.month === 'ALL' ? 'All_Months' : view.month));
       const filename = 'Donations_' + periodTag.replace(/[^a-zA-Z0-9_-]/g, '') + '.csv';
       triggerTextDownload('\uFEFF' + rows.join('\r\n'), 'text/csv;charset=utf-8;', filename);
       showToast('Downloaded ' + filename);
@@ -3399,7 +3563,9 @@
       const month = document.getElementById('viewMonthSelect').value;
       const type = document.getElementById('viewTypeSelect').value;
       const dateInput = document.getElementById('viewDateInput');
+      const yearSel = document.getElementById('viewYearSelect');
       const dateFilter = (viewMode === 'day' && dateInput && dateInput.value) ? dateInput.value : '';
+      const yearFilter = (viewMode === 'year' && yearSel && yearSel.value) ? yearSel.value : '';
       const btn = document.getElementById('pdfBtn');
       btn.disabled = true;
       btn.textContent = 'Preparing PDF...';
@@ -3426,7 +3592,7 @@
             formatFriendlyError(err, 'Unable to generate PDF summary. Please try again.')
           );
         })
-        .exportDonationViewPdf(month, type, dateFilter);
+        .exportDonationViewPdf(month, type, dateFilter, yearFilter);
     }
 
     function onAnalyticsScopeChange() {
@@ -3437,13 +3603,13 @@
 
     function computeScopedAnalytics(scope) {
       const selectedScope = scope || 'ALL';
-      const isMonthly = selectedScope !== 'ALL';
+      const isMonthly = /^\d{4}-\d{2}$/.test(selectedScope);
+      const isYearly = /^(\d{4}|FY-\d{4})$/.test(selectedScope);
       const donorTypes = (appData && appData.donorTypes) ? appData.donorTypes : [];
       const allEntries = (appData && appData.entries) ? appData.entries : [];
 
       const entries = allEntries.filter(function (e) {
-        if (!isMonthly) return true;
-        return Boolean(e.date && e.date.slice(0, 7) === selectedScope);
+        return matchesPeriodScope(e.date, selectedScope);
       });
 
       let totalCash = 0;
@@ -3599,8 +3765,9 @@
 
       return {
         scope: selectedScope,
-        scopeLabel: isMonthly ? formatMonthLabel(selectedScope) : 'Overall (All Months)',
+        scopeLabel: formatScopeLabel(selectedScope),
         isMonthly: isMonthly,
+        isYearly: isYearly,
         entries: entries,
         summary: {
           totalFunds: totalFunds,
@@ -3680,11 +3847,13 @@
       if (scopeHint) {
         scopeHint.textContent = isM
           ? 'Focused report for ' + analytics.scopeLabel + ' (' + (isPrivacyHidden ? '••' : s.totalCount) + ' donations)'
-          : 'Showing all ' + analytics.periods.length + ' recorded ' + (analytics.periods.length === 1 ? 'month' : 'months');
+          : (analytics.isYearly
+              ? analytics.scopeLabel + ' • ' + analytics.periods.length + ' active ' + (analytics.periods.length === 1 ? 'month' : 'months')
+              : 'Showing all ' + analytics.periods.length + ' recorded ' + (analytics.periods.length === 1 ? 'month' : 'months'));
       }
 
       const kpiTitle = document.getElementById('analyticsKpiTitle');
-      if (kpiTitle) kpiTitle.textContent = isM ? (analytics.scopeLabel + ' KPIs') : 'Overall KPIs';
+      if (kpiTitle) kpiTitle.textContent = (isM || analytics.isYearly) ? (analytics.scopeLabel + ' KPIs') : 'Overall KPIs';
 
       const peakText = (!isPrivacyHidden && s.peakLabel)
         ? ('Peak ' + (isM ? 'day' : 'month') + ': ' + s.peakLabel + ' (' + formatCompactRs(s.peakTotal, false) + ')')
@@ -4641,7 +4810,7 @@
 
     function onPrintScopeChange() {
       const sel = document.getElementById('printScopeSelect');
-      const isM = sel && sel.value !== 'ALL';
+      const isM = Boolean(sel && /^\d{4}-\d{2}$/.test(sel.value));
       const trendLbl = document.getElementById('printLabelTrend');
       const actLbl = document.getElementById('printLabelActivity');
       if (trendLbl) trendLbl.textContent = isM ? 'Daily Collections & Balance' : 'Monthly Collections & Balance';

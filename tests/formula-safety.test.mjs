@@ -432,3 +432,35 @@ test('Formula health check warns on #REF! errors and near-capacity row caps (e.g
   assert.ok(data.formulaWarnings.some((w) => w.includes('row 187')));
   assert.ok(logs.some((l) => l.level === 'WARN' && l.msg.includes('FORMULA_HEALTH')));
 });
+
+test('matchesPeriodScope_ and formatYearScopeLabel_ support All, Month, Calendar Year, and Financial Year', () => {
+  const { ctx } = harness(makeMockSheet([]));
+  assert.equal(ctx.matchesPeriodScope_('2026-04-01', 'FY-2026'), true);
+  assert.equal(ctx.matchesPeriodScope_('2027-03-31', 'FY-2026'), true);
+  assert.equal(ctx.matchesPeriodScope_('2026-03-31', 'FY-2026'), false);
+  assert.equal(ctx.matchesPeriodScope_('2027-04-01', 'FY-2026'), false);
+  assert.equal(ctx.matchesPeriodScope_('2026-12-30', '2026'), true);
+  assert.equal(ctx.matchesPeriodScope_('2027-01-01', '2026'), false);
+  assert.equal(ctx.matchesPeriodScope_('2026-12-30', '2026-12'), true);
+  assert.equal(ctx.matchesPeriodScope_('2026-11-30', '2026-12'), false);
+  assert.equal(ctx.matchesPeriodScope_('2026-12-30', 'ALL'), true);
+  assert.equal(ctx.formatYearScopeLabel_('FY-2026'), 'FY 2026–27 (Apr–Mar)');
+  assert.equal(ctx.formatYearScopeLabel_('2026'), 'Year 2026');
+  assert.equal(ctx.formatYearScopeLabel_('ALL'), 'All Years');
+});
+
+test('appendAuditLogRow_ refuses to write into SHEET_ENTRIES even if misconfigured', () => {
+  const sheet = makeMockSheet([
+    [1, '2026-04-03', 'Donor One', 500, '', '=SUM(E2:F2)', '', 'Individual']
+  ]);
+  const { ctx } = harness(sheet, { AUDIT_LOG_SHEET: 'Donations Entry' });
+  ctx.appendAuditLogRow_(
+    { SPREADSHEET_ID: 'sheet-123', SHEET_ENTRIES: 'Donations Entry', AUDIT_LOG_SHEET: 'Donations Entry' },
+    'INFO',
+    'TEST',
+    'a@b.com',
+    'REF',
+    'Should be skipped'
+  );
+  assert.equal(sheet._debug.writes.length, 0);
+});

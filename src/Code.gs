@@ -130,8 +130,9 @@ function logEvent_(level, action, message, meta) {
 function appendAuditLogRow_(props, level, action, userEmail, ref, message) {
   try {
     const logSheetName = String(props.AUDIT_LOG_SHEET || '').trim();
+    const entriesSheetName = String(props.SHEET_ENTRIES || '').trim();
     const ssId = String(props.SPREADSHEET_ID || '').trim();
-    if (!logSheetName || !ssId) return;
+    if (!logSheetName || !ssId || (entriesSheetName && logSheetName === entriesSheetName)) return;
     const ss = SpreadsheetApp.openById(ssId);
     let sheet = ss.getSheetByName(logSheetName);
     if (!sheet) {
@@ -373,10 +374,14 @@ function detectSheetFormulaModes_(sheet, dataStartRow) {
 
   return {
     slNoIsArrayFormula: slInHeader || slInDataStart,
+    slNoIsArrayFormulaInHeader: slInHeader,
+    slNoHeaderFormula: slHeaderFormula,
     slNoIsArrayFormulaInDataStart: !slInHeader && slInDataStart,
     slNoRow2Formula: slDataFormula,
     slNoFormulaRowCap: slFormula ? extractFormulaRowCap_(slFormula) : null,
     totalIsArrayFormula: totalInHeader || totalInDataStart,
+    totalIsArrayFormulaInHeader: totalInHeader,
+    totalHeaderFormula: totalHeaderFormula,
     totalIsArrayFormulaInDataStart: !totalInHeader && totalInDataStart,
     totalRow2Formula: totalDataFormula,
     totalFormulaRowCap: totalFormula ? extractFormulaRowCap_(totalFormula) : null
@@ -459,16 +464,25 @@ function validateEntrySheetHeaders_(sheet, dataStartRow) {
  */
 function checkSheetFormulaHealth_(sheet, dataStartRow, modes, lastDataRow, props) {
   const warnings = [];
-  const slDisp = String(
-    typeof sheet.getRange(dataStartRow, 2).getDisplayValue === 'function'
-      ? sheet.getRange(dataStartRow, 2).getDisplayValue()
-      : sheet.getRange(dataStartRow, 2).getValue()
-  );
-  const totalDisp = String(
-    typeof sheet.getRange(dataStartRow, 7).getDisplayValue === 'function'
-      ? sheet.getRange(dataStartRow, 7).getDisplayValue()
-      : sheet.getRange(dataStartRow, 7).getValue()
-  );
+  const headerRow = dataStartRow - 1;
+  const readDisp = function (r, c) {
+    const cell = sheet.getRange(r, c);
+    return String(typeof cell.getDisplayValue === 'function' ? cell.getDisplayValue() : cell.getValue());
+  };
+
+  if (headerRow >= 1) {
+    const slHeadDisp = readDisp(headerRow, 2);
+    const totalHeadDisp = readDisp(headerRow, 7);
+    if (isSheetFormulaError_(slHeadDisp)) {
+      warnings.push('Column B (Sl No) header B' + headerRow + ' shows ' + slHeadDisp + ' — check the array formula.');
+    }
+    if (isSheetFormulaError_(totalHeadDisp)) {
+      warnings.push('Column G (Total Donated) header G' + headerRow + ' shows ' + totalHeadDisp + ' — check the array formula.');
+    }
+  }
+
+  const slDisp = readDisp(dataStartRow, 2);
+  const totalDisp = readDisp(dataStartRow, 7);
 
   if (isSheetFormulaError_(slDisp)) {
     warnings.push('Column B (Sl No) cell B' + dataStartRow + ' shows ' + slDisp + ' — clear any hardcoded values in the array spill range.');
@@ -637,13 +651,62 @@ function getAppData() {
 }
 
 /**
- * Generates a formatted PDF monthly/daily summary statement for the selected Donation View filter.
+ * Checks whether an ISO date (YYYY-MM-DD) falls inside a period scope:
+ * 'ALL', 'YYYY-MM' (month), 'YYYY' (calendar year), or 'FY-YYYY' (Apr YYYY to Mar YYYY+1).
+ * @param {string} dateIso
+ * @param {string} scope
+ * @returns {boolean}
+ * @private
+ */
+function matchesPeriodScope_(dateIso, scope) {
+  const s = String(scope || 'ALL').trim();
+  if (!s || s === 'ALL') return true;
+  if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return false;
+  if (/^\d{4}-\d{2}$/.test(s)) {
+    return dateIso.slice(0, 7) === s;
+  }
+  if (/^\d{4}$/.test(s)) {
+    return dateIso.slice(0, 4) === s;
+  }
+  const fyMatch = /^FY-(\d{4})$/.exec(s);
+  if (fyMatch) {
+    const startYear = Number(fyMatch[1]);
+    const startIso = startYear + '-04-01';
+    const endIso = (startYear + 1) + '-03-31';
+    return dateIso >= startIso && dateIso <= endIso;
+  }
+  return false;
+}
+
+/**
+ * Formats a year or financial-year scope key into a readable label.
+ * @param {string} yearKey 'ALL', 'YYYY', or 'FY-YYYY'
+ * @returns {string}
+ * @private
+ */
+function formatYearScopeLabel_(yearKey) {
+  const k = String(yearKey || 'ALL').trim();
+  if (!k || k === 'ALL') return 'All Years';
+  const fyMatch = /^FY-(\d{4})$/.exec(k);
+  if (fyMatch) {
+    const sy = Number(fyMatch[1]);
+    return 'FY ' + sy + '–' + String(sy + 1).slice(-2) + ' (Apr–Mar)';
+  }
+  if (/^\d{4}$/.test(k)) {
+    return 'Year ' + k;
+  }
+  return k;
+}
+
+/**
+ * Generates a formatted PDF monthly, daily, or yearly/FY summary statement for the selected Donation View filter.
  * @param {string} monthKey 'ALL' or 'YYYY-MM'
  * @param {string} donorType 'ALL' or specific donor type
  * @param {string=} dateFilter Optional 'ALL' or 'YYYY-MM-DD' for daily statements
+ * @param {string=} yearFilter Optional 'ALL', 'YYYY', or 'FY-YYYY' for yearly / financial-year statements
  * @returns {{filename: string, base64: string}} Base64-encoded PDF file payload
  */
-function exportDonationViewPdf(monthKey, donorType, dateFilter) {
+function exportDonationViewPdf(monthKey, donorType, dateFilter, yearFilter) {
   let props = null;
   let userEmail = '';
   try {
@@ -653,23 +716,30 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
     const selectedMonth = String(monthKey || 'ALL').trim();
     const selectedType = String(donorType || 'ALL').trim();
     const selectedDate = String(dateFilter || '').trim();
+    const selectedYear = String(yearFilter || '').trim();
     const hasDateFilter = Boolean(selectedDate && selectedDate !== 'ALL');
+    const hasYearFilter = Boolean(selectedYear && selectedYear !== 'ALL' && !hasDateFilter);
 
     if (hasDateFilter && !isValidIsoDate_(selectedDate)) {
       throw validationError_('Please select a valid date (YYYY-MM-DD) for PDF export.');
+    }
+    if (hasYearFilter && !/^(\d{4}|FY-\d{4})$/.test(selectedYear)) {
+      throw validationError_('Please select a valid year or financial year for PDF export.');
     }
 
     const cfg = getConfig_(props);
     const ss = SpreadsheetApp.openById(cfg.spreadsheetId);
     const result = readDonationEntries_(ss, cfg);
 
-    if (selectedMonth !== 'ALL' && !/^\d{4}-\d{2}$/.test(selectedMonth)) {
+    if (!hasDateFilter && !hasYearFilter && selectedMonth !== 'ALL' && !/^\d{4}-\d{2}$/.test(selectedMonth)) {
       throw validationError_('Please select a valid month (YYYY-MM) for PDF export.');
     }
 
     const filtered = result.entries.filter(function (e) {
       if (hasDateFilter) {
         if (e.date !== selectedDate) return false;
+      } else if (hasYearFilter) {
+        if (!matchesPeriodScope_(e.date, selectedYear)) return false;
       } else if (selectedMonth !== 'ALL' && (!e.date || e.date.slice(0, 7) !== selectedMonth)) {
         return false;
       }
@@ -758,10 +828,16 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
         '</table>';
     }
 
-    const reportHeading = hasDateFilter ? 'Daily Donation Statement' : 'Monthly Donation Statement';
+    const reportHeading = hasDateFilter
+      ? 'Daily Donation Statement'
+      : (hasYearFilter
+          ? (/^FY-/.test(selectedYear) ? 'Financial Year Donation Statement' : 'Yearly Donation Statement')
+          : 'Monthly Donation Statement');
     const monthLabel = hasDateFilter
       ? selectedDate
-      : (selectedMonth === 'ALL' ? 'All Months' : formatMonthLabel_(selectedMonth));
+      : (hasYearFilter
+          ? formatYearScopeLabel_(selectedYear)
+          : (selectedMonth === 'ALL' ? 'All Months' : formatMonthLabel_(selectedMonth)));
     const typeLabel = selectedType === 'ALL' ? 'All Donor Types' : selectedType;
     const generatedDate = Utilities.formatDate(new Date(), result.tz, 'yyyy-MM-dd');
 
@@ -850,7 +926,12 @@ function exportDonationViewPdf(monthKey, donorType, dateFilter) {
       '</div>' +
       '</body></html>';
 
-    const safePeriodPart = (hasDateFilter ? selectedDate : (selectedMonth === 'ALL' ? 'All_Months' : selectedMonth)).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safePeriodPart = (hasDateFilter
+      ? selectedDate
+      : (hasYearFilter
+          ? selectedYear.replace(/^FY-(\d{4})$/, function (_, y) { return 'FY_' + y + '-' + String(Number(y) + 1).slice(-2); })
+          : (selectedMonth === 'ALL' ? 'All_Months' : selectedMonth))
+    ).replace(/[^a-zA-Z0-9_-]/g, '');
     const filename = 'Donation_Summary_' + (safePeriodPart || 'Report') + '.pdf';
     const pdfBlob = Utilities.newBlob(html, 'text/html', 'summary.html').getAs('application/pdf');
     pdfBlob.setName(filename);
@@ -1050,10 +1131,29 @@ function deleteDonation(rowNumber, expectedSlNo) {
     }
 
     const deletingFormulaAnchor = targetRow === cfg.dataStartRow;
+    const headerRow = cfg.dataStartRow - 1;
+    const savedBHeaderFormula = (deletingFormulaAnchor && modes.slNoIsArrayFormulaInHeader) ? modes.slNoHeaderFormula : '';
+    const savedGHeaderFormula = (deletingFormulaAnchor && modes.totalIsArrayFormulaInHeader) ? modes.totalHeaderFormula : '';
     const savedBFormula = (deletingFormulaAnchor && modes.slNoIsArrayFormulaInDataStart) ? modes.slNoRow2Formula : '';
     const savedGFormula = (deletingFormulaAnchor && modes.totalIsArrayFormulaInDataStart) ? modes.totalRow2Formula : '';
 
     sheet.deleteRow(targetRow);
+
+    // Restore header ARRAYFORMULAs if deleting row 2 caused Sheets to break them with #REF!
+    if (savedBHeaderFormula && headerRow >= 1) {
+      const bHeadCell = sheet.getRange(headerRow, 2);
+      if (/#REF!/i.test(String(bHeadCell.getFormula() || ''))) {
+        if (typeof bHeadCell.setFormula === 'function') bHeadCell.setFormula(savedBHeaderFormula);
+        else bHeadCell.setValues([[savedBHeaderFormula]]);
+      }
+    }
+    if (savedGHeaderFormula && headerRow >= 1) {
+      const gHeadCell = sheet.getRange(headerRow, 7);
+      if (/#REF!/i.test(String(gHeadCell.getFormula() || ''))) {
+        if (typeof gHeadCell.setFormula === 'function') gHeadCell.setFormula(savedGHeaderFormula);
+        else gHeadCell.setValues([[savedGHeaderFormula]]);
+      }
+    }
 
     // Restore row-2 master ARRAYFORMULAs if the very first data row was deleted
     if (savedBFormula) {
